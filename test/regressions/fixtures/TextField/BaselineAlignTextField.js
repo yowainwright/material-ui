@@ -1,7 +1,7 @@
 import * as React from 'react';
-import TextField from '@material-ui/core/TextField';
-import Visibility from '@material-ui/icons/Visibility';
-import InputAdornment from '@material-ui/core/InputAdornment';
+import TextField from '@mui/material/TextField';
+import Visibility from '@mui/icons-material/Visibility';
+import InputAdornment from '@mui/material/InputAdornment';
 
 export default function BaselineAlignTextField() {
   return (
@@ -18,12 +18,14 @@ export default function BaselineAlignTextField() {
           label="label"
           placeholder="placeholder"
           variant="standard"
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Visibility />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Visibility />
+                </InputAdornment>
+              ),
+            },
           }}
         />
         Base
@@ -40,12 +42,14 @@ export default function BaselineAlignTextField() {
           label="label"
           placeholder="placeholder"
           variant="standard"
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                <Visibility />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Visibility />
+                </InputAdornment>
+              ),
+            },
           }}
         />
         Base

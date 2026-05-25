@@ -1,5 +1,5 @@
 export default {
-  '@material-ui/core': [
+  '@mui/material': [
     'Accordion',
     'AccordionActions',
     'AccordionDetails',
@@ -113,6 +113,7 @@ export default {
     'TableFooter',
     'TableHead',
     'TablePagination',
+    'TablePaginationActions',
     'TableRow',
     'TableSortLabel',
     'Tabs',
@@ -132,12 +133,12 @@ export default {
     'utils',
     'Zoom',
   ],
-  '@material-ui/icons': [
+  '@mui/icons-material': [
     // Icons are generated.
     // So the behavior of a single item should be equivalent to all icons.
     'Accessibility',
   ],
-  '@material-ui/lab': [
+  '@mui/lab': [
     'Alert',
     'AlertTitle',
     'Autocomplete',
@@ -168,28 +169,7 @@ export default {
     'TreeView',
     'useAutocomplete',
   ],
-  '@material-ui/styles': [
-    'createGenerateClassName',
-    'createStyles',
-    // Types only
-    // 'defaultTheme',
-    // private
-    // 'getStylesCreator',
-    'getThemeProps',
-    'jssPreset',
-    'makeStyles',
-    'mergeClasses',
-    'propsToClassKey',
-    'ServerStyleSheets',
-    'styled',
-    'StylesProvider',
-    'ThemeProvider',
-    'useTheme',
-    'useThemeVariants',
-    'withStyles',
-    'withTheme',
-  ],
-  '@material-ui/system': [
+  '@mui/system': [
     'borders',
     'breakpoints',
     'compose',
@@ -211,7 +191,7 @@ export default {
     // 'styleFunctionSx',
     'typography',
   ],
-  '@material-ui/utils': [
+  '@mui/utils': [
     'chainPropTypes',
     'deepmerge',
     'elementAcceptingRef',

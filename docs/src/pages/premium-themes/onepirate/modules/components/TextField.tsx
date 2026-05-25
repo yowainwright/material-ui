@@ -1,123 +1,129 @@
-import * as React from 'react';
 import clsx from 'clsx';
-import { withStyles, WithStyles } from '@material-ui/styles';
+import { styled, Theme } from '@mui/material/styles';
 import MuiTextField, {
   FilledTextFieldProps,
   StandardTextFieldProps,
-} from '@material-ui/core/TextField';
+} from '@mui/material/TextField';
+import { selectClasses } from '@mui/material/Select';
+import { inputLabelClasses } from '@mui/material/InputLabel';
+import { FilledInputProps } from '@mui/material/FilledInput';
+import { InputProps as StandardInputProps } from '@mui/material/Input';
 
-const inputSyleMapping = {
-  small: 'inputSizeSmall',
-  medium: 'inputSizeMedium',
-  large: 'inputSizeLarge',
-  xlarge: 'inputSizeXlarge',
+const inputStyleMappingClasses = {
+  small: 'OnePirateTextField-inputSizeSmall',
+  medium: 'OnePirateTextField-inputSizeMedium',
+  large: 'OnePirateTextField-inputSizeLarge',
+  xlarge: 'OnePirateTextField-inputSizeXLarge',
 };
 
-const styles = (theme: any) => ({
-  root: {
+const classes = {
+  root: 'OnePirateTextField-root',
+  input: 'OnePirateTextField-input',
+  inputBorder: 'OnePirateTextField-inputBorder',
+};
+
+const styles = ({ theme }: { theme: Theme }) => ({
+  [`& .${classes.root}`]: {
     padding: 0,
     'label + &': {
       marginTop: theme.spacing(3),
     },
   },
-  input: {
+  [`& .${classes.input}`]: {
     minWidth: theme.spacing(6),
     backgroundColor: theme.palette.common.white,
-    '&$disabled': {
+    '&.Mui-disabled': {
       backgroundColor: theme.palette.divider,
     },
   },
-  inputBorder: {
+  [`& .${classes.inputBorder}`]: {
     border: '1px solid #e9ddd0',
     '&:focus': {
       borderColor: theme.palette.secondary.main,
     },
   },
-  disabled: {},
-  [inputSyleMapping.small]: {
+  [`& .${inputStyleMappingClasses.small}`]: {
     fontSize: 14,
     padding: theme.spacing(1),
     width: `calc(100% - ${theme.spacing(2)})`,
   },
-  [inputSyleMapping.medium]: {
+  [`& .${inputStyleMappingClasses.medium}`]: {
     fontSize: 16,
     padding: theme.spacing(2),
     width: `calc(100% - ${theme.spacing(4)})`,
   },
-  [inputSyleMapping.large]: {
+  [`& .${inputStyleMappingClasses.large}`]: {
     fontSize: 18,
     padding: 20,
     width: `calc(100% - ${20 * 2}px)`,
   },
-  [inputSyleMapping.xlarge]: {
+  [`& .${inputStyleMappingClasses.xlarge}`]: {
     fontSize: 20,
     padding: 25,
     width: `calc(100% - ${25 * 2}px)`,
   },
-  formLabel: {
+  [`& .${inputLabelClasses.root}`]: {
     fontSize: 18,
   },
-  select: {
+  [`& .${selectClasses.select}`]: {
     height: 'auto',
     borderRadius: 0,
   },
-  selectIcon: {
+  [`& .${selectClasses.icon}`]: {
     top: '50%',
     marginTop: -12,
   },
 });
 
-export interface OnePirateTextFieldProps
-  extends Omit<FilledTextFieldProps | StandardTextFieldProps, 'size'> {
+export interface OnePirateTextFieldProps extends Omit<
+  FilledTextFieldProps | StandardTextFieldProps,
+  'size' | 'slotProps'
+> {
   noBorder?: boolean;
   size?: 'small' | 'medium' | 'large' | 'xlarge';
+  slotProps?: OnePirateTextFieldSlotProps;
 }
 
-function TextField(props: OnePirateTextFieldProps & WithStyles<typeof styles>) {
-  const {
-    classes,
-    InputProps = {},
-    InputLabelProps,
-    noBorder,
-    size = 'medium',
-    SelectProps,
-    ...other
-  } = props;
+interface OnePirateTextFieldSlotProps {
+  formHelperText?: object;
+  htmlInput?: object;
+  input?: FilledInputProps | StandardInputProps;
+  inputLabel?: object;
+  root?: object;
+  select?: object;
+}
+
+function TextField(props: OnePirateTextFieldProps) {
+  const { slotProps = {}, noBorder, size = 'medium', ...other } = props;
 
   const {
     classes: { input: InputPropsClassesInput, ...InputPropsClassesOther } = {},
     ...InputPropsOther
-  } = InputProps;
+  } = (slotProps.input ?? {}) as FilledInputProps | StandardInputProps;
 
   return (
     <MuiTextField
-      InputProps={{
-        classes: {
-          root: classes.root,
-          input: clsx(
-            classes.input,
-            classes[inputSyleMapping[size]],
-            {
-              [classes.inputBorder]: !noBorder,
-            },
-            InputPropsClassesInput,
-          ),
-          disabled: classes.disabled,
-          ...InputPropsClassesOther,
+      slotProps={{
+        ...slotProps,
+        input: {
+          classes: {
+            root: classes.root,
+            input: clsx(
+              classes.input,
+              inputStyleMappingClasses[size],
+              {
+                [classes.inputBorder]: !noBorder,
+              },
+              InputPropsClassesInput,
+            ),
+            ...InputPropsClassesOther,
+          },
+          disableUnderline: true,
+          ...InputPropsOther,
         },
-        disableUnderline: true,
-        ...InputPropsOther,
-      }}
-      InputLabelProps={{
-        ...InputLabelProps,
-        shrink: true,
-        className: classes.formLabel,
-      }}
-      SelectProps={{
-        ...SelectProps,
-        classes: {
-          select: classes.select,
-          icon: classes.selectIcon,
+        inputLabel: {
+          ...slotProps.inputLabel,
+          shrink: true,
         },
       }}
       {...other}
@@ -125,4 +131,4 @@ function TextField(props: OnePirateTextFieldProps & WithStyles<typeof styles>) {
   );
 }
 
-export default withStyles(styles)(TextField);
+export default styled(TextField)(styles);

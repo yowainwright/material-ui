@@ -6,20 +6,24 @@
  */
 
 /**
- * List of demos to ignore when transpiling
- * Example: "app-bar/BottomAppBar.tsx"
+ * List of demos or folders to ignore when transpiling.
+ * Only ignore files that aren't used in the UI.
  */
-const ignoreList = [];
+const ignoreList = ['/pages.ts'];
 
-const fse = require('fs-extra');
 const path = require('path');
+const fs = require('node:fs');
 const babel = require('@babel/core');
 const prettier = require('prettier');
-const typescriptToProptypes = require('typescript-to-proptypes');
-const yargs = require('yargs');
-const { fixBabelGeneratorIssues, fixLineEndings } = require('./helpers');
-
-const tsConfig = typescriptToProptypes.loadConfig(path.resolve(__dirname, '../tsconfig.json'));
+const {
+  getPropTypesFromFile,
+  injectPropTypesInFile,
+} = require('@mui/internal-scripts/typescript-to-proptypes');
+const { createTypeScriptProjectBuilder } = require('@mui/internal-api-docs-builder');
+const { default: yargs } = require('yargs');
+const { hideBin } = require('yargs/helpers');
+const { fixBabelGeneratorIssues, fixLineEndings } = require('@mui/internal-docs-utils');
+const { default: CORE_TYPESCRIPT_PROJECTS } = require('../../scripts/coreTypeScriptProjects');
 
 const babelConfig = {
   presets: ['@babel/preset-typescript'],
@@ -27,6 +31,7 @@ const babelConfig = {
   generatorOpts: { retainLines: true },
   babelrc: false,
   configFile: false,
+  shouldPrintComment: (comment) => !comment.startsWith(' @babel-ignore-comment-in-output'),
 };
 
 const workspaceRoot = path.join(__dirname, '../../');
@@ -34,25 +39,36 @@ const workspaceRoot = path.join(__dirname, '../../');
 async function getFiles(root) {
   const files = [];
 
-  await Promise.all(
-    (
-      await fse.readdir(root)
-    ).map(async (name) => {
-      const filePath = path.join(root, name);
-      const stat = await fse.stat(filePath);
+  try {
+    await Promise.all(
+      (await fs.promises.readdir(root)).map(async (name) => {
+        const filePath = path.join(root, name);
+        const stat = await fs.promises.stat(filePath);
 
-      if (stat.isDirectory()) {
-        files.push(...(await getFiles(filePath)));
-      } else if (
-        stat.isFile() &&
-        /\.tsx?$/.test(filePath) &&
-        !filePath.endsWith('.d.ts') &&
-        !ignoreList.some((ignorePath) => filePath.endsWith(path.normalize(ignorePath)))
-      ) {
-        files.push(filePath);
-      }
-    }),
-  );
+        if (
+          stat.isDirectory() &&
+          !ignoreList.some((ignorePath) =>
+            filePath.startsWith(path.normalize(`${workspaceRoot}/${ignorePath}`)),
+          )
+        ) {
+          files.push(...(await getFiles(filePath)));
+        } else if (
+          stat.isFile() &&
+          /\.tsx?$/.test(filePath) &&
+          !filePath.endsWith('types.ts') &&
+          !filePath.endsWith('.d.ts') &&
+          !ignoreList.some((ignorePath) => filePath.endsWith(path.normalize(ignorePath)))
+        ) {
+          files.push(filePath);
+        }
+      }),
+    );
+  } catch (error) {
+    if (error.message?.includes('no such file or directory')) {
+      return [];
+    }
+    throw error;
+  }
 
   return files;
 }
@@ -62,40 +78,56 @@ const TranspileResult = {
   Failed: 1,
 };
 
-async function transpileFile(tsxPath, program) {
+async function transpileFile(tsxPath, project) {
   const jsPath = tsxPath.replace(/\.tsx?$/, '.js');
   try {
-    const source = await fse.readFile(tsxPath, 'utf8');
+    const source = await fs.promises.readFile(tsxPath, 'utf8');
 
-    const { code } = await babel.transformAsync(source, { ...babelConfig, filename: tsxPath });
+    const transformOptions = { ...babelConfig, filename: tsxPath };
+    const enableJSXPreview =
+      !tsxPath.includes(path.join('pages', 'premium-themes')) &&
+      !tsxPath.includes(path.join('getting-started', 'templates'));
+    if (enableJSXPreview) {
+      transformOptions.plugins = transformOptions.plugins.concat([
+        [
+          require.resolve('docs/src/modules/utils/babel-plugin-jsx-preview'),
+          { maxLines: 16, outputFilename: `${tsxPath}.preview` },
+        ],
+      ]);
+    }
+    const { code } = await babel.transformAsync(source, transformOptions);
 
     if (/import \w* from 'prop-types'/.test(code)) {
       throw new Error('TypeScript demo contains prop-types, please remove them');
     }
 
-    const propTypesAST = typescriptToProptypes.parseFromProgram(tsxPath, program, {
+    console.log(tsxPath);
+
+    const propTypesAST = getPropTypesFromFile({
+      project,
+      filePath: tsxPath,
       shouldResolveObject: ({ name }) => {
-        if (name === 'classes') {
+        if (name === 'classes' || name === 'ownerState' || name === 'popper') {
           return false;
         }
 
         return undefined;
       },
     });
-    const codeWithPropTypes = typescriptToProptypes.inject(propTypesAST, code);
-
-    const prettierConfig = prettier.resolveConfig.sync(jsPath, {
-      config: path.join(workspaceRoot, 'prettier.config.js'),
+    const codeWithPropTypes = injectPropTypesInFile({ components: propTypesAST, target: code });
+    const prettierConfig = await prettier.resolveConfig(jsPath, {
+      config: path.join(workspaceRoot, 'prettier.config.mjs'),
     });
-    const prettierFormat = (jsSource) =>
+    const prettierFormat = async (jsSource) =>
       prettier.format(jsSource, { ...prettierConfig, filepath: jsPath });
 
-    const prettified = prettierFormat(codeWithPropTypes);
+    const codeWithoutTsIgnoreComments = codeWithPropTypes.replace(/^\s*\/\/ @ts-ignore.*$/gm, '');
+    const prettified = await prettierFormat(codeWithoutTsIgnoreComments);
     const formatted = fixBabelGeneratorIssues(prettified);
     const correctedLineEndings = fixLineEndings(source, formatted);
 
     // removed blank lines change potential formatting
-    await fse.writeFile(jsPath, prettierFormat(correctedLineEndings));
+    await fs.promises.writeFile(jsPath, await prettierFormat(correctedLineEndings));
     return TranspileResult.Success;
   } catch (err) {
     console.error('Something went wrong transpiling %s\n%s\n', tsxPath, err);
@@ -120,17 +152,23 @@ async function main(argv) {
     console.log(`Only considering demos matching ${filePattern}`);
   }
 
-  const tsxFiles = (await getFiles(path.join(workspaceRoot, 'docs/src/pages'))).filter(
-    (fileName) => {
-      return filePattern.test(fileName);
-    },
-  );
+  const tsxFiles = [
+    ...(await getFiles(path.join(workspaceRoot, 'docs/src/pages'))), // old structure
+    ...(await getFiles(path.join(workspaceRoot, 'docs/data'))), // new structure
+  ].filter((fileName) => filePattern.test(fileName));
 
-  const program = typescriptToProptypes.createTSProgram(tsxFiles, tsConfig);
+  const buildProject = createTypeScriptProjectBuilder(CORE_TYPESCRIPT_PROJECTS);
+  const project = buildProject('docs', { files: tsxFiles });
 
   let successful = 0;
   let failed = 0;
-  (await Promise.all(tsxFiles.map((file) => transpileFile(file, program)))).forEach((result) => {
+  (
+    await Promise.all(
+      tsxFiles.map((file) => {
+        return transpileFile(file, project);
+      }),
+    )
+  ).forEach((result) => {
     switch (result) {
       case TranspileResult.Success: {
         successful += 1;
@@ -164,8 +202,8 @@ async function main(argv) {
   }
 
   tsxFiles.forEach((filePath) => {
-    fse.watchFile(filePath, { interval: 500 }, async () => {
-      if ((await transpileFile(filePath, program, true)) === 0) {
+    fs.watchFile(filePath, { interval: 500 }, async () => {
+      if ((await transpileFile(filePath, project, true)) === 0) {
         console.log('Success - %s', filePath);
       }
     });
@@ -174,7 +212,7 @@ async function main(argv) {
   console.log('\nWatching for file changes...');
 }
 
-yargs
+yargs()
   .command({
     command: '$0',
     description: 'transpile TypeScript demos',
@@ -201,4 +239,4 @@ yargs
   .help()
   .strict(true)
   .version(false)
-  .parse();
+  .parse(hideBin(process.argv));

@@ -1,19 +1,19 @@
 import * as React from 'react';
-import { createTheme, ThemeProvider } from '@material-ui/core/styles';
-import useMediaQuery from '@material-ui/core/useMediaQuery';
-import CssBaseline from '@material-ui/core/CssBaseline';
-import Box from '@material-ui/core/Box';
-import Typography from '@material-ui/core/Typography';
-import Link from '@material-ui/core/Link';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import CssBaseline from '@mui/material/CssBaseline';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Link from '@mui/material/Link';
 import Navigator from './Navigator';
 import Content from './Content';
 import Header from './Header';
 
 function Copyright() {
   return (
-    <Typography variant="body2" color="text.secondary" align="center">
+    <Typography variant="body2" align="center" sx={{ color: 'text.secondary' }}>
       {'Copyright © '}
-      <Link color="inherit" href="https://material-ui.com/">
+      <Link color="inherit" href="https://mui.com/">
         Your Website
       </Link>{' '}
       {new Date().getFullYear()}.
@@ -184,15 +184,14 @@ export default function Paperbase() {
         >
           {isSmUp ? null : (
             <Navigator
-              PaperProps={{ style: { width: drawerWidth } }}
+              slotProps={{ paper: { style: { width: drawerWidth } } }}
               variant="temporary"
               open={mobileOpen}
               onClose={handleDrawerToggle}
             />
           )}
-
           <Navigator
-            PaperProps={{ style: { width: drawerWidth } }}
+            slotProps={{ paper: { style: { width: drawerWidth } } }}
             sx={{ display: { sm: 'block', xs: 'none' } }}
           />
         </Box>

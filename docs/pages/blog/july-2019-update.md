@@ -1,29 +1,32 @@
 ---
+title: July 2019 Update
 description: Here are the most significant improvements in July.
+date: 2019-08-04T00:00:00.000Z
+authors: ['oliviertassinari']
+tags: ['Company']
+manualCard: true
 ---
-
-# July 2019 Update
-
-Olivier Tassinari. August 4, 2019.
 
 Here are the most significant improvements in July:
 
-- 🌳 We have introduced a new [Tree View component](/components/tree-view/) in the lab. Big thanks to Josh for it.
+- 🌳 We have introduced a new [Tree View component](/x/react-tree-view/) in the lab. Big thanks to Josh for it.
 
-  ![Tree View](/static/blog/july-2019-update/tree-view.gif)
+  <video autoplay muted loop playsinline width="562" height="234">
+    <source src="/static/blog/july-2019-update/tree-view.mp4" type="video/mp4" />
+  </video>
 
-- 💄 We have added support for [vertical tabs](/components/tabs/#vertical-tabs).
+- 💄 We have added support for [vertical tabs](/material-ui/react-tabs/#vertical-tabs).
 
   ![Vertical tabs](/static/blog/july-2019-update/vertical-tabs.png)
 
 - ⚛️ We have introduced a codemod that makes it easy to migrate to top-level imports.
-  Read our [Minimizing Bundle Size](/guides/minimizing-bundle-size/) guide to learn how your project should be configured.
+  Read our [Minimizing Bundle Size](/material-ui/guides/minimizing-bundle-size/) guide to learn how your project should be configured.
 
   ```js
-  import { Button, TextField } from '@material-ui/core';
+  import { Button, TextField } from '@mui/material';
   ```
 
-- ⭐️ We have introduced a new [Rating component](/components/rating/) in the lab.
+- ⭐️ We have introduced a new [Rating component](/material-ui/react-rating/) in the lab.
 
   ![Rating](/static/blog/july-2019-update/rating.png)
 
@@ -33,10 +36,10 @@ But this summary is just scratching the surface. We have accepted 146 commits fr
 
 _(We'll do our best, no guarantee!)_
 
-- 🔍 We will work on providing ready to use autocomplete, combo box, and multi-select components.
+- 🔍 We will work on providing ready-to-use autocomplete, combo box, and multi-select components.
 
 - 🦴 We will continue to work on a new Skeleton component. You can already [preview it](https://deploy-preview-16786--material-ui.netlify.app/components/skeleton/).
 
   ![Skeleton](/static/blog/july-2019-update/skeleton.png)
 
-- ❓ Please upvote our [GitHub issues](https://github.com/mui-org/material-ui/issues) if you want something specific. The number of 👍 helps us to prioritize.
+- ❓ Please upvote our [GitHub issues](https://github.com/mui/material-ui/issues) if you want something specific. The number of 👍 helps us to prioritize.

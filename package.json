@@ -1,224 +1,312 @@
 {
-  "version": "5.0.0-alpha.37",
+  "name": "@mui/monorepo",
+  "version": "9.0.1",
   "private": true,
   "scripts": {
-    "proptypes": "cross-env BABEL_ENV=development babel-node --extensions \".tsx,.ts,.js\" ./scripts/generateProptypes.ts",
-    "deduplicate": "node scripts/deduplicate.js",
-    "benchmark:browser": "yarn workspace benchmark browser",
-    "build:codesandbox": "lerna run --parallel --scope \"@material-ui/*\" build",
-    "release:version": "lerna version --exact --no-changelog --no-push --no-git-tag-version",
-    "release:build": "lerna run --parallel --scope \"@material-ui/*\" build",
-    "release:changelog": "node scripts/releaseChangelog",
-    "release:publish": "lerna publish from-package --dist-tag next --contents build",
-    "release:publish:dry-run": "lerna publish from-package --dist-tag next --contents build --registry=\"http://localhost:4873/\"",
-    "release:tag": "node scripts/releaseTag",
-    "docs:api": "rimraf ./docs/pages/api-docs && yarn docs:api:build",
-    "docs:api:build": "cross-env BABEL_ENV=development __NEXT_EXPORT_TRAILING_SLASH=true babel-node --extensions \".tsx,.ts,.js\" ./docs/scripts/buildApi.ts  ./docs/pages/api-docs ./packages/material-ui-unstyled/src ./packages/material-ui/src ./packages/material-ui-lab/src --apiPagesManifestPath ./docs/src/pagesApi.js",
-    "docs:build": "yarn workspace docs build",
-    "docs:build-sw": "yarn workspace docs build-sw",
+    "preinstall": "npx only-allow pnpm",
+    "proptypes": "tsx ./scripts/generateProptypes.ts",
+    "deduplicate": "pnpm dedupe",
+    "build": "lerna run build --ignore docs",
+    "build:ci": "lerna run build --concurrency 8 --ignore docs --stream --skip-nx-cache",
+    "build:public": "lerna run --no-private build",
+    "build:public:ci": "lerna run --no-private build --concurrency 8 --skip-nx-cache",
+    "release:publish": "code-infra publish --github-release",
+    "release:publish:dry-run": "code-infra publish --github-release --dry-run",
+    "release:version": "lerna version --no-changelog --no-push --no-git-tag-version --no-private --force-publish=@mui/core-downloads-tracker",
+    "release:build": "lerna run --concurrency 8 --no-private build --skip-nx-cache",
+    "release:changelog": "node scripts/releaseChangelog.mjs",
+    "release:pack": "tsx scripts/releasePack.mts",
+    "docs:api": "rimraf --glob ./docs/pages/**/api-docs ./docs/pages/**/api && pnpm docs:api:build",
+    "docs:api:build": "tsx ./scripts/buildApiDocs/index.ts",
+    "docs:llms:build": "rimraf --glob ./docs/public/material-ui/ && tsx ./scripts/buildLlmsDocs/index.ts --projectSettings ./packages-internal/api-docs-builder-core/materialUi/projectSettings.ts",
+    "docs:build": "pnpm docs:llms:build && pnpm --filter docs build",
+    "docs:build-sw": "pnpm --filter docs build-sw",
     "docs:build-color-preview": "babel-node scripts/buildColorTypes",
-    "docs:deploy": "yarn workspace docs deploy",
-    "docs:dev": "yarn workspace docs dev",
-    "docs:export": "yarn workspace docs export",
-    "docs:icons": "yarn workspace docs icons",
-    "docs:size-why": "cross-env DOCS_STATS_ENABLED=true yarn docs:build",
-    "docs:start": "yarn workspace docs start",
-    "docs:i18n": "cross-env BABEL_ENV=development babel-node --extensions \".tsx,.ts,.js\" ./docs/scripts/i18n.js",
-    "docs:typescript": "yarn docs:typescript:formatted --watch",
-    "docs:typescript:check": "yarn workspace docs typescript",
-    "docs:typescript:formatted": "cross-env BABEL_ENV=development babel-node --extensions \".tsx,.ts,.js\" ./docs/scripts/formattedTSDemos",
-    "docs:mdicons:synonyms": "babel-node --config-file ./babel.config.js ./docs/scripts/updateIconSynonyms",
-    "extract-error-codes": "cross-env MUI_EXTRACT_ERROR_CODES=true lerna run --parallel build:modern",
-    "framer:build": "yarn workspace framer build",
-    "install:codesandbox": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn install --ignore-engines",
-    "jsonlint": "node ./scripts/jsonlint.js",
-    "lint": "eslint . --cache --report-unused-disable-directives --ext .js,.ts,.tsx --max-warnings 0",
-    "lint:ci": "eslint . --report-unused-disable-directives --ext .js,.ts,.tsx --max-warnings 0",
-    "stylelint": "stylelint --reportInvalidScopeDisables --reportNeedlessDisables 'docs/**/*.{js,ts,tsx}'",
-    "prettier": "node ./scripts/prettier.js",
-    "prettier:all": "node ./scripts/prettier.js write",
-    "size:snapshot": "node --max-old-space-size=2048 ./scripts/sizeSnapshot/create",
-    "size:why": "yarn size:snapshot --analyze",
-    "start": "yarn && yarn docs:dev",
-    "t": "node test/cli.js",
-    "test": "yarn lint && yarn typescript && yarn test:coverage",
-    "test:coverage": "cross-env NODE_ENV=test BABEL_ENV=coverage nyc --reporter=text mocha 'packages/**/*.test.{js,ts,tsx}' 'docs/**/*.test.{js,ts,tsx}' 'scripts/**/*.test.{js,ts,tsx}' 'test/utils/**/*.test.{js,ts,tsx}'",
-    "test:coverage:ci": "cross-env NODE_ENV=test BABEL_ENV=coverage nyc --reporter=lcov mocha 'packages/**/*.test.{js,ts,tsx}' 'docs/**/*.test.{js,ts,tsx}' 'scripts/**/*.test.{js,ts,tsx}' 'test/utils/**/*.test.{js,ts,tsx}'",
-    "test:coverage:html": "cross-env NODE_ENV=test BABEL_ENV=coverage nyc --reporter=html mocha 'packages/**/*.test.{js,ts,tsx}' 'docs/**/*.test.{js,ts,tsx}' 'scripts/**/*.test.{js,ts,tsx}' 'test/utils/**/*.test.{js,ts,tsx}'",
-    "test:e2e": "cross-env NODE_ENV=production yarn test:e2e:build && concurrently --success first --kill-others \"yarn test:e2e:run\" \"yarn test:e2e:server\"",
-    "test:e2e:build": "webpack --config test/e2e/webpack.config.js",
-    "test:e2e:dev": "concurrently \"yarn test:e2e:build --watch\" \"yarn test:e2e:server\"",
-    "test:e2e:run": "mocha --config test/e2e/.mocharc.js 'test/e2e/**/*.test.{js,ts,tsx}'",
-    "test:e2e:server": "serve test/e2e",
-    "test:karma": "cross-env NODE_ENV=test karma start test/karma.conf.js",
-    "test:karma:profile": "cross-env NODE_ENV=test karma start test/karma.conf.profile.js",
-    "test:regressions": "cross-env NODE_ENV=production yarn test:regressions:build && concurrently --success first --kill-others \"yarn test:regressions:run\" \"yarn test:regressions:server\"",
-    "test:regressions:build": "webpack --config test/regressions/webpack.config.js",
-    "test:regressions:dev": "concurrently \"yarn test:regressions:build --watch\" \"yarn test:regressions:server\"",
-    "test:regressions:run": "mocha --config test/regressions/.mocharc.js --delay 'test/regressions/**/*.test.js'",
-    "test:regressions:server": "serve test/regressions",
-    "test:umd": "node packages/material-ui/test/umd/run.js",
-    "test:unit": "cross-env NODE_ENV=test mocha 'packages/**/*.test.{js,ts,tsx}' 'docs/**/*.test.{js,ts,tsx}' 'scripts/**/*.test.{js,ts,tsx}' 'test/utils/**/*.test.{js,ts,tsx}'",
-    "test:watch": "yarn test:unit --watch",
-    "test:argos": "node ./scripts/pushArgos.js",
-    "typescript": "lerna run --no-bail --parallel typescript",
-    "typescript:ci": "lerna run --concurrency 7 --no-bail --no-sort typescript"
+    "docs:deploy": "pnpm --filter docs run deploy",
+    "docs:dev": "pnpm --filter docs dev",
+    "docs:icons": "pnpm --filter docs icons",
+    "docs:size-why": "cross-env DOCS_STATS_ENABLED=true pnpm docs:build",
+    "docs:start": "pnpm --filter docs start",
+    "docs:create-playground": "pnpm --filter docs create-playground",
+    "docs:link-check": "pnpm --filter docs link-check",
+    "docs:typescript": "pnpm docs:typescript:formatted --watch",
+    "docs:typescript:check": "pnpm --filter docs typescript",
+    "docs:typescript:formatted": "tsx ./docs/scripts/formattedTSDemos",
+    "docs:sync-team": "tsx ./docs/scripts/syncTeamMembers.ts && pnpm prettier",
+    "docs:mdicons:synonyms": "cross-env BABEL_ENV=development babel-node --extensions \".tsx,.ts,.js,.mjs\" ./docs/scripts/updateIconSynonyms && pnpm prettier",
+    "extract-error-codes": "code-infra extract-error-codes --errorCodesPath docs/public/static/error-codes.json --skip @mui/core-downloads-tracker @mui/envinfo @mui/internal-core-docs @mui/codemod @mui/icons-material",
+    "template:screenshot": "cross-env BABEL_ENV=development babel-node --extensions \".tsx,.ts,.js\" ./docs/scripts/generateTemplateScreenshots",
+    "eslint": "eslint . --cache --report-unused-disable-directives --max-warnings 0",
+    "eslint:ci": "eslint . --report-unused-disable-directives --max-warnings 0",
+    "stylelint": "stylelint --reportInvalidScopeDisables --reportNeedlessDisables \"docs/**/*.?(c|m)[jt]s?(x)\" \"docs/**/*.css\" --ignore-path .lintignore",
+    "vale:fix": "pnpm valelint --auto-fix all",
+    "valelint": "pnpm code-infra vale sync --vale-version $npm_package_config_valeVersion && git ls-files | grep -E \"\\.(md|mdx)$\" | xargs pnpm code-infra vale --vale-version $npm_package_config_valeVersion --filter='.Level==\"error\"'",
+    "prettier": "pretty-quick --ignore-path .lintignore --branch master",
+    "prettier:all": "prettier --write . --ignore-path .lintignore",
+    "size:snapshot": "pnpm -F ./test/bundle-size check",
+    "size:why": "pnpm size:snapshot --analyze",
+    "start": "pnpm install && pnpm docs:dev",
+    "tc": "pnpm test:node",
+    "test:attw": "pnpm run --parallel -r attw",
+    "test:extended": "pnpm eslint && pnpm typescript && pnpm test:coverage",
+    "test:coverage": "pnpm test:unit run --coverage",
+    "vitest": "vitest",
+    "test:coverage:html": "pnpm test:unit run --coverage --coverage.reporter html",
+    "test:e2e": "pnpm -F ./test/e2e start",
+    "test:e2e:dev": "pnpm -F ./test/e2e dev",
+    "test:e2e-website": "playwright test test/e2e-website --config test/e2e-website/playwright.config.ts",
+    "test:e2e-website:dev": "cross-env PLAYWRIGHT_TEST_BASE_URL=http://localhost:3000 playwright test test/e2e-website --config test/e2e-website/playwright.config.ts",
+    "test:regressions": "cross-env NODE_ENV=production pnpm test:regressions:build && concurrently --success first --kill-others \"pnpm test:regressions:run\" \"pnpm test:regressions:server\" && prettier --write \"docs/data/material/components/**/*.a11y.json\"",
+    "test:regressions:build": "vite build test/regressions",
+    "test:regressions:dev": "vite test/regressions --port 5001",
+    "test:regressions:run": "vitest run -r ./test/regressions/",
+    "test:regressions:server": "vite preview test/regressions --port 5001",
+    "test": "pnpm test:node",
+    "test:unit": "cross-env TZ=UTC vitest",
+    "test:node": "cross-env TEST_SCOPE=node pnpm test:unit",
+    "test:browser": "cross-env TEST_SCOPE=browser pnpm test:unit",
+    "test:argos": "code-infra argos-push --folder test/regressions/screenshots/chrome",
+    "typescript": "lerna run --no-bail typescript",
+    "typescript:ci": "lerna run --concurrency 2 --no-bail typescript",
+    "typescript:module-augmentation": "lerna run --concurrency 1 --no-bail typescript:module-augmentation",
+    "use-react-version": "node ./scripts/useReactVersion.mjs",
+    "validate-declarations": "tsx scripts/validateTypescriptDeclarations.mts",
+    "generate-codeowners": "node scripts/generateCodeowners.mjs",
+    "canary:release": "tsx ./scripts/canaryRelease.mts",
+    "clean": "pnpm -r exec rm -rf build"
+  },
+  "dependencies": {
+    "@netlify/functions": "^5.2.0",
+    "@slack/bolt": "^4.7.2",
+    "@vitest/eslint-plugin": "^1.6.16",
+    "babel-plugin-transform-import-meta": "^2.3.3",
+    "execa": "^9.6.1"
   },
   "devDependencies": {
-    "@babel/cli": "^7.10.1",
-    "@babel/core": "^7.10.2",
-    "@babel/node": "^7.10.1",
-    "@babel/plugin-proposal-class-properties": "^7.10.1",
-    "@babel/plugin-proposal-object-rest-spread": "^7.10.1",
-    "@babel/plugin-transform-object-assign": "^7.10.1",
-    "@babel/plugin-transform-react-constant-elements": "^7.10.1",
-    "@babel/plugin-transform-runtime": "^7.10.1",
-    "@babel/preset-env": "^7.10.2",
-    "@babel/preset-react": "^7.10.1",
-    "@babel/register": "^7.10.1",
-    "@emotion/react": "^11.4.0",
-    "@emotion/styled": "^11.0.0",
-    "@eps1lon/enzyme-adapter-react-17": "^0.1.0",
-    "@octokit/rest": "^18.0.14",
-    "@rollup/plugin-replace": "^2.3.1",
-    "@testing-library/dom": "^7.22.1",
-    "@testing-library/react": "^11.0.2",
-    "@types/chai": "^4.2.3",
-    "@types/chai-dom": "^0.0.10",
-    "@types/enzyme": "^3.10.3",
-    "@types/format-util": "^1.0.1",
-    "@types/fs-extra": "^9.0.0",
-    "@types/jsdom": "^16.1.0",
-    "@types/lodash": "^4.14.138",
-    "@types/mocha": "^8.0.0",
-    "@types/prettier": "^2.0.0",
-    "@types/react": "^17.0.3",
-    "@types/sinon": "^10.0.0",
-    "@types/webpack": "^4.41.22",
-    "@types/yargs": "^17.0.0",
-    "@typescript-eslint/eslint-plugin": "^4.11.1",
-    "@typescript-eslint/parser": "^4.11.1",
-    "argos-cli": "^0.3.0",
-    "babel-loader": "^8.0.0",
-    "babel-plugin-istanbul": "^6.0.0",
-    "babel-plugin-macros": "^3.0.0",
-    "babel-plugin-module-resolver": "^4.0.0",
-    "babel-plugin-optimize-clsx": "^2.6.2",
-    "babel-plugin-react-remove-properties": "^0.3.0",
-    "babel-plugin-tester": "^10.0.0",
-    "babel-plugin-transform-react-remove-prop-types": "^0.4.21",
-    "chai": "^4.1.2",
-    "chai-dom": "^1.8.1",
-    "chalk": "^4.0.0",
-    "compression-webpack-plugin": "^6.0.2",
-    "concurrently": "^6.0.0",
-    "confusing-browser-globals": "^1.0.9",
-    "core-js": "^2.6.11",
-    "cpy-cli": "^3.1.1",
-    "cross-env": "^7.0.0",
-    "danger": "^10.0.0",
-    "dom-accessibility-api": "^0.5.0",
-    "dtslint": "^4.0.0",
-    "enzyme": "^3.9.0",
-    "eslint": "^7.4.0",
-    "eslint-config-airbnb-typescript": "^12.0.0",
-    "eslint-config-prettier": "^8.1.0",
-    "eslint-import-resolver-webpack": "^0.13.0",
-    "eslint-plugin-babel": "^5.3.1",
-    "eslint-plugin-import": "^2.22.0",
-    "eslint-plugin-jsx-a11y": "^6.3.1",
-    "eslint-plugin-mocha": "^9.0.0",
-    "eslint-plugin-react": "^7.20.3",
-    "eslint-plugin-react-hooks": "^4.0.7",
-    "fast-glob": "^3.2.4",
-    "format-util": "^1.0.5",
-    "fs-extra": "^10.0.0",
-    "globby": "^11.0.1",
-    "html-webpack-plugin": "^4.5.0",
-    "jsdom": "^16.0.0",
-    "karma": "^5.0.1",
-    "karma-browserstack-launcher": "~1.4.0",
-    "karma-chrome-launcher": "^3.0.0",
-    "karma-mocha": "^2.0.0",
-    "karma-sourcemap-loader": "^0.3.7",
-    "karma-webpack": "^4.0.2",
-    "lerna": "^4.0.0",
-    "lodash": "^4.17.15",
-    "mocha": "^9.0.0",
-    "node-fetch": "^ 2.6.0",
-    "nyc": "^15.0.0",
-    "playwright": "^1.6.1",
-    "prettier": "^2.0.1",
-    "prop-types": "^15.7.2",
-    "react": "^17.0.1",
-    "react-dom": "^17.0.1",
-    "react-router-dom": "^5.2.0",
-    "react-test-renderer": "^17.0.1",
-    "remark": "^13.0.0",
-    "rimraf": "^3.0.0",
-    "rollup": "^2.10.8",
-    "rollup-plugin-babel": "^4.3.3",
-    "rollup-plugin-commonjs": "^10.1.0",
-    "rollup-plugin-node-globals": "^1.4.0",
-    "rollup-plugin-node-resolve": "^5.2.0",
-    "rollup-plugin-size-snapshot": "^0.12.0",
-    "rollup-plugin-terser": "^7.0.0",
-    "serve": "^12.0.0",
-    "sinon": "^11.1.1",
-    "source-map-support": "^0.5.19",
-    "stylelint": "^13.7.2",
-    "stylelint-config-standard": "^22.0.0",
-    "stylelint-processor-styled-components": "^1.10.0",
-    "terser-webpack-plugin": "^4.2.2",
-    "tslint": "5.14.0",
-    "typescript": "^4.1.2",
-    "unist-util-visit": "^2.0.2",
-    "url-loader": "^4.1.0",
-    "webpack": "^4.41.0",
-    "webpack-bundle-analyzer": "^4.1.0",
-    "webpack-cli": "^4.0.0",
-    "yargs": "^17.0.1",
-    "yarn-deduplicate": "^3.0.0"
+    "@arethetypeswrong/cli": "0.18.2",
+    "@babel/core": "7.29.0",
+    "@babel/node": "7.29.0",
+    "@babel/plugin-transform-react-constant-elements": "7.27.1",
+    "@eslint/compat": "2.0.5",
+    "@mui/internal-babel-plugin-minify-errors": "2.0.8-canary.27",
+    "@mui/internal-bundle-size-checker": "1.0.9-canary.78",
+    "@mui/internal-code-infra": "0.0.4-canary.50",
+    "@mui/internal-docs-utils": "workspace:^",
+    "@mui/internal-netlify-cache": "0.0.3-canary.5",
+    "@mui/internal-scripts": "workspace:^",
+    "@mui/internal-test-utils": "2.0.18-canary.23",
+    "@mui/material": "workspace:^",
+    "@mui/utils": "workspace:^",
+    "@next/eslint-plugin-next": "15.5.16",
+    "@octokit/rest": "22.0.1",
+    "@pigment-css/react": "0.0.30",
+    "@playwright/test": "1.59.1",
+    "@pnpm/find-workspace-dir": "1000.1.5",
+    "@types/babel__core": "7.20.5",
+    "@types/babel__register": "7.17.3",
+    "@types/ip": "1.1.3",
+    "@types/node": "20.19.39",
+    "@types/react": "19.2.14",
+    "@types/yargs": "17.0.35",
+    "@vitejs/plugin-react": "^5.1.1",
+    "@vitest/browser-playwright": "^4.0.13",
+    "@vitest/coverage-v8": "^4.0.13",
+    "axe-core": "4.11.1",
+    "babel-plugin-module-resolver": "5.0.3",
+    "chalk": "5.6.2",
+    "concurrently": "9.2.1",
+    "cpy-cli": "7.0.0",
+    "cross-env": "10.1.0",
+    "dotenv": "17.4.2",
+    "es-toolkit": "1.46.1",
+    "eslint": "10.3.0",
+    "eslint-plugin-consistent-default-export-name": "0.0.15",
+    "fast-glob": "3.3.3",
+    "git-url-parse": "16.1.0",
+    "globby": "16.2.0",
+    "jsdom": "26.1.0",
+    "lerna": "9.0.7",
+    "minimatch": "10.2.4",
+    "nx": "20.8.4",
+    "pkg-pr-new": "0.0.71",
+    "playwright": "1.59.1",
+    "prettier": "3.8.3",
+    "pretty-quick": "4.2.2",
+    "process": "0.11.10",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "rimraf": "6.1.3",
+    "serve": "14.2.6",
+    "stylelint": "17.11.0",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.13",
+    "vitest-fail-on-console": "0.10.1",
+    "yargs": "18.0.0"
+  },
+  "config": {
+    "valeVersion": "3.14.1"
+  },
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "pnpm": "10.33.4",
+    "node": ">=22.18.0"
   },
   "resolutions": {
-    "**/@babel/core": "^7.10.2",
-    "**/@babel/code-frame": "^7.10.4",
-    "**/@babel/plugin-proposal-class-properties": "^7.10.1",
-    "**/@babel/plugin-proposal-object-rest-spread": "^7.10.1",
-    "**/@babel/plugin-proposal-nullish-coalescing-operator": "^7.10.1",
-    "**/@babel/plugin-proposal-numeric-separator": "^7.10.4",
-    "**/@babel/plugin-proposal-optional-chaining": "^7.10.1",
-    "**/@babel/plugin-transform-destructuring": "npm:@minh.nguyen/plugin-transform-destructuring@^7.5.2",
-    "**/@babel/plugin-transform-runtime": "^7.10.1",
-    "**/@babel/preset-env": "^7.10.2",
-    "**/@babel/preset-react": "^7.10.1",
-    "**/@babel/preset-typescript": "^7.10.4",
-    "**/@babel/runtime": "^7.10.2",
-    "**/@types/react": "^17.0.0",
-    "**/@types/react-dom": "^17.0.0",
-    "**/cross-fetch": "^3.0.5",
-    "**/dot-prop": "^5.2.0",
-    "**/react-is": "^17.0.1"
+    "caniuse-lite": "^1.0.30001792",
+    "@babel/core": "7.29.0",
+    "@babel/plugin-transform-runtime": "^7.29.0",
+    "@babel/preset-env": "^7.29.5",
+    "@babel/preset-react": "^7.28.5",
+    "@babel/preset-typescript": "^7.28.5",
+    "@babel/runtime": "^7.29.2",
+    "@types/node": "20.19.39",
+    "cross-fetch": "^4.1.0",
+    "@pigment-css/react": "0.0.30",
+    "@pigment-css/unplugin": "0.0.30",
+    "@pigment-css/nextjs-plugin": "0.0.30",
+    "@pigment-css/vite-plugin": "0.0.30"
   },
-  "nyc": {
-    "include": [
-      "packages/material-ui/src/**/*.js",
-      "packages/material-ui/lab/**/*.{ts,tsx}",
-      "packages/material-ui-utils/src/**/*.js",
-      "packages/material-ui-styles/src/**/*.js"
-    ],
-    "exclude": [
-      "**/*.test.{js,ts,tsx}"
-    ],
-    "sourceMap": false,
-    "instrument": false
-  },
-  "workspaces": [
-    "benchmark",
-    "packages/*",
-    "docs",
-    "docs/packages/*",
-    "framer",
-    "test"
-  ]
+  "pastoralist": {
+    "appendix": {
+      "caniuse-lite@^1.0.30001792": {
+        "dependents": {
+          "@mui/monorepo": "caniuse-lite (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/core@7.29.0": {
+        "dependents": {
+          "@mui/monorepo": "@babel/core@7.29.0",
+          "docs": "@babel/core@^7.29.0",
+          "@mui/internal-api-docs-builder": "@babel/core@^7.29.0",
+          "@mui/internal-scripts": "@babel/core@^7.29.0",
+          "@mui/codemod": "@babel/core@^7.29.0"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/plugin-transform-runtime@^7.29.0": {
+        "dependents": {
+          "@mui/monorepo": "@babel/plugin-transform-runtime (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-env@^7.29.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-env (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-react@^7.28.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-react (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-typescript@^7.28.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-typescript (unused override)",
+          "docs": "@babel/preset-typescript@7.28.5",
+          "@mui/internal-api-docs-builder": "@babel/preset-typescript@^7.28.5"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/runtime@^7.29.2": {
+        "dependents": {
+          "@mui/monorepo": "@babel/runtime (unused override)",
+          "docs": "@babel/runtime@^7.29.2",
+          "@mui/internal-core-docs": "@babel/runtime@^7.29.2",
+          "@mui/internal-markdown": "@babel/runtime@^7.29.2",
+          "@mui/codemod": "@babel/runtime@^7.29.2",
+          "@mui/icons-material": "@babel/runtime@^7.29.2",
+          "@mui/lab": "@babel/runtime@^7.29.2",
+          "@mui/material-nextjs": "@babel/runtime@^7.29.2",
+          "@mui/material-pigment-css": "@babel/runtime@^7.29.2",
+          "@mui/material": "@babel/runtime@^7.29.2",
+          "@mui/private-theming": "@babel/runtime@^7.29.2",
+          "@mui/styled-engine-sc": "@babel/runtime@^7.29.2",
+          "@mui/styled-engine": "@babel/runtime@^7.29.2",
+          "@mui/stylis-plugin-rtl": "@babel/runtime@^7.29.2",
+          "@mui/system": "@babel/runtime@^7.29.2",
+          "@mui/types": "@babel/runtime@^7.29.2",
+          "@mui/utils": "@babel/runtime@^7.29.2",
+          "@mui-internal/tests": "@babel/runtime@7.29.2"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@types/node@20.19.39": {
+        "dependents": {
+          "@mui/monorepo": "@types/node@20.19.39",
+          "docs": "@types/node@20.19.39",
+          "@mui-internal/api-docs-builder-core": "@types/node@20.19.39",
+          "@mui/internal-api-docs-builder": "@types/node@20.19.39",
+          "@mui/internal-core-docs": "@types/node@20.19.39",
+          "@mui/internal-scripts": "@types/node@20.19.39",
+          "@mui/stylis-plugin-rtl": "@types/node@20.19.39",
+          "@mui/utils": "@types/node@20.19.39"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "cross-fetch@^4.1.0": {
+        "dependents": {
+          "@mui/monorepo": "cross-fetch (unused override)",
+          "docs": "cross-fetch@4.1.0",
+          "@mui/icons-material": "cross-fetch@4.1.0"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/react@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/react@0.0.30",
+          "@mui/material-pigment-css": "@pigment-css/react@^0.0.30"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/unplugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/unplugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/nextjs-plugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/nextjs-plugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/vite-plugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/vite-plugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      }
+    }
+  }
 }

@@ -1,7 +1,7 @@
 import * as React from 'react';
-import Box from '@material-ui/core/Box';
-import Grid from '@material-ui/core/Grid';
-import Container from '@material-ui/core/Container';
+import Box from '@mui/material/Box';
+import Grid from '@mui/material/Grid';
+import Container from '@mui/material/Container';
 import Typography from '../components/Typography';
 import TextField from '../components/TextField';
 import Snackbar from '../components/Snackbar';
@@ -22,7 +22,7 @@ function ProductCTA() {
   return (
     <Container component="section" sx={{ mt: 10, display: 'flex' }}>
       <Grid container>
-        <Grid item xs={12} md={6} sx={{ zIndex: 1 }}>
+        <Grid size={{ xs: 12, md: 6 }} sx={{ zIndex: 1 }}>
           <Box
             sx={{
               display: 'flex',
@@ -57,9 +57,7 @@ function ProductCTA() {
           </Box>
         </Grid>
         <Grid
-          item
-          xs={12}
-          md={6}
+          size={{ xs: 12, md: 6 }}
           sx={{ display: { md: 'block', xs: 'none' }, position: 'relative' }}
         >
           <Box
@@ -75,7 +73,7 @@ function ProductCTA() {
           />
           <Box
             component="img"
-            src="https://images.unsplash.com/photo-1527853787696-f7be74f2e39a?auto=format&fit=crop&w=750&q=80"
+            src="https://images.unsplash.com/photo-1527853787696-f7be74f2e39a?auto=format&fit=crop&w=750"
             alt="call to action"
             sx={{
               position: 'absolute',

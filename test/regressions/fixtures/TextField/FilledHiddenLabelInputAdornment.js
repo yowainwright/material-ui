@@ -1,6 +1,6 @@
 import * as React from 'react';
-import TextField from '@material-ui/core/TextField';
-import InputAdornment from '@material-ui/core/InputAdornment';
+import TextField from '@mui/material/TextField';
+import InputAdornment from '@mui/material/InputAdornment';
 
 export default function FilledHiddenLabelInputAdornment() {
   return (
@@ -9,8 +9,10 @@ export default function FilledHiddenLabelInputAdornment() {
       id="filled-hidden-label"
       defaultValue="Value"
       variant="filled"
-      InputProps={{
-        startAdornment: <InputAdornment position="start">Kg</InputAdornment>,
+      slotProps={{
+        input: {
+          startAdornment: <InputAdornment position="start">kg</InputAdornment>,
+        },
       }}
     />
   );

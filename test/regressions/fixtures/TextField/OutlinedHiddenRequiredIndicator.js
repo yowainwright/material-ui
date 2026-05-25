@@ -1,5 +1,5 @@
 import * as React from 'react';
-import TextField from '@material-ui/core/TextField';
+import TextField from '@mui/material/TextField';
 
 export default function OutlinedHiddenRequiredIndicator() {
   return (
@@ -7,9 +7,11 @@ export default function OutlinedHiddenRequiredIndicator() {
       label="Name"
       variant="outlined"
       required
-      InputLabelProps={{
-        shrink: true,
-        required: false,
+      slotProps={{
+        inputLabel: {
+          shrink: true,
+          required: false,
+        },
       }}
     />
   );

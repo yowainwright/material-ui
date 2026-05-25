@@ -1,34 +1,47 @@
 version: 2.1
+orbs:
+  code-infra: https://raw.githubusercontent.com/mui/mui-public/fb2e995849648cc3f6e43ed4ad10b7bad0750d7c/.circleci/orbs/code-infra.yml
+  aws-cli: circleci/aws-cli@5.4.1
+  aws-s3: circleci/aws-s3@4.1.3
 
 parameters:
-  react-dist-tag:
-    description: The dist-tag of react to be used
-    type: string
-    default: stable
   workflow:
     description: The name of the workflow to run
     type: string
     default: pipeline
+  e2e-base-url:
+    description: The base url for running end-to-end test
+    type: string
+    default: ''
 
-defaults: &defaults
+default-job: &default-job
   parameters:
-    react-dist-tag:
-      description: The dist-tag of react to be used
+    react-version:
+      description: The version of react to be used
       type: string
-      default: << pipeline.parameters.react-dist-tag >>
-    test-gate:
-      description: A particular type of tests that should be run
+      default: stable
+    typescript-version:
+      description: The version of typescript to be used
       type: string
-      default: undefined
+      default: stable
+    e2e-base-url:
+      description: The base url for running end-to-end test
+      type: string
+      default: << pipeline.parameters.e2e-base-url >>
   environment:
-    # Keep in sync with "Save playwright cache"
-    PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
-    # expose it globally otherwise we have to thread it from each job to the install command
-    REACT_DIST_TAG: << parameters.react-dist-tag >>
-    TEST_GATE: << parameters.test-gate >>
+    AWS_REGION_ARTIFACTS: eu-central-1
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    DANGER_DISABLE_TRANSPILATION: 'true'
   working_directory: /tmp/material-ui
-  docker:
-    - image: circleci/node:12
+  executor:
+    name: code-infra/mui-node
+    node-version: '22.18'
+  resource_class: medium
+
+default-context: &default-context
+  context:
+    - org-global
+
 # CircleCI has disabled the cache across forks for security reasons.
 # Following their official statement, it was a quick solution, they
 # are working on providing this feature back with appropriate security measures.
@@ -39,663 +52,660 @@ defaults: &defaults
 #     key: v1-repo-{{ .Branch }}-{{ .Revision }}
 
 commands:
-  install_js:
+  install-deps:
     parameters:
-      browsers:
+      ignore-workspace:
         type: boolean
         default: false
-        description: 'Set to true if you intend to any browser (e.g. with playwright).'
-
+      react-version:
+        type: string
+        default: stable
+      typescript-version:
+        type: string
+        default: stable
+      playwright-version:
+        type: string
+        default: stable
     steps:
-      - run:
-          name: View install environment
-          command: |
-            node --version
-            yarn --version
-      - run:
-          name: Resolve react version
-          command: |
-            node scripts/use-react-dist-tag
-            # log a patch for maintainers who want to check out this change
-            git --no-pager diff HEAD
-      - restore_cache:
-          name: Restore yarn cache
-          keys:
-            - v7-yarn-{{ checksum "yarn.lock" }}
-            - v7-yarn-
-      - run:
-          name: Set yarn cache folder
-          command: |
-            # Keep path in sync with `save_cache` for key "v7-yarn-"
-            yarn config set cache-folder /tmp/yarn-cache
-            # Debug information
-            yarn cache dir
-            yarn cache list
-      - when:
-          condition: << parameters.browsers >>
-          steps:
-            - run:
-                name: Prepare playwright hash
-                command: yarn --json list --pattern playwright > /tmp/playwright_info.json
-            - store_artifacts:
-                name: Debug playwright hash
-                path: /tmp/playwright_info.json
-            - restore_cache:
-                name: Restore playwright cache
-                keys:
-                  - v5-playwright-{{ arch }}-{{ checksum "/tmp/playwright_info.json" }}
-                  - v5-playwright-{{ arch }}-
-                  - v5-playwright-
-      - run:
-          name: Install js dependencies
-          command: yarn install --verbose
-          environment:
-            PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: <<# parameters.browsers >>0<</ parameters.browsers >><<^ parameters.browsers >>1<</ parameters.browsers >>
-      - save_cache:
-          name: Save yarn cache
-          key: v7-yarn-{{ checksum "yarn.lock" }}
-          paths:
-            # Keep path in sync with "Set yarn cache folder"
-            # Can't use environment variables for `save_cache` paths (tested in https://app.circleci.com/pipelines/github/mui-org/material-ui/37813/workflows/5b1e207f-ac8b-44e7-9ba4-d0f9a01f5c55/jobs/223370)
-            - /tmp/yarn-cache
-      - when:
-          condition: << parameters.browsers >>
-          steps:
-            - save_cache:
-                name: Save playwright cache
-                key: v5-playwright-{{ arch }}-{{ checksum "/tmp/playwright_info.json" }}
-                paths:
-                  # Keep path in sync with "PLAYWRIGHT_BROWSERS_PATH"
-                  # Can't use environment variables for `save_cache` paths (tested in https://app.circleci.com/pipelines/github/mui-org/material-ui/37813/workflows/5b1e207f-ac8b-44e7-9ba4-d0f9a01f5c55/jobs/223370)
-                  - /tmp/pw-browsers
+      - code-infra/install-deps:
+          package-overrides: react@<< parameters.react-version >> typescript@<< parameters.typescript-version >> @playwright/test@<< parameters.playwright-version >> playwright@<< parameters.playwright-version >>
+          ignore-workspace: << parameters.ignore-workspace >>
 
 jobs:
-  checkout:
-    <<: *defaults
-    steps:
-      - checkout
-      - install_js
-      - when:
-          # Install can be "dirty" when running with non-default versions of React
-          condition:
-            equal: [<< parameters.react-dist-tag >>, stable]
-          steps:
-            - run:
-                name: Should not have any git not staged
-                command: git diff --exit-code
-            - run:
-                name: Check for duplicated packages
-                command: yarn deduplicate
   test_unit:
-    <<: *defaults
+    <<: *default-job
     steps:
       - checkout
-      - install_js
+      - install-deps:
+          react-version: << parameters.react-version >>
       - run:
           name: Tests fake browser
-          command: yarn test:coverage:ci
+          command: pnpm test:node --no-isolate --no-file-parallelism
       - run:
-          name: Check coverage generated
-          command: |
-            if ! [[ -s coverage/lcov.info ]]
-            then
-              exit 1
-            fi
-      - run:
-          name: material-ui-icons
+          name: internal-scripts
           command: |
             # latest commit
             LATEST_COMMIT=$(git rev-parse HEAD)
 
-            # latest commit where packages/material-ui-icons was changed
-            FOLDER_COMMIT=$(git log -1 --format=format:%H --full-diff packages/material-ui-icons)
+            # latest commit where internal-scripts was changed
+            FOLDER_COMMIT=$(git log -1 --format=format:%H --full-diff packages-internal/scripts)
 
             if [ $FOLDER_COMMIT = $LATEST_COMMIT ]; then
               echo "changes, let's run the tests"
-              yarn workspace @material-ui/icons build:typings
-              yarn workspace @material-ui/icons test:built-typings
+              pnpm --filter @mui/internal-scripts test
             else
               echo "no changes"
             fi
-      - run:
-          name: typescript-to-proptypes
-          command: |
-            # latest commit
-            LATEST_COMMIT=$(git rev-parse HEAD)
+      - store_test_results:
+          path: test-results
 
-            # latest commit where packages/typescript-to-proptypes was changed
-            FOLDER_COMMIT=$(git log -1 --format=format:%H --full-diff packages/typescript-to-proptypes)
-
-            if [ $FOLDER_COMMIT = $LATEST_COMMIT ]; then
-              echo "changes, let's run the tests"
-              yarn workspace typescript-to-proptypes test
-            else
-              echo "no changes"
-            fi
-      - run:
-          name: Coverage
-          command: bash <(curl -s https://codecov.io/bash) -Z -F $REACT_DIST_TAG
   test_lint:
-    <<: *defaults
+    <<: *default-job
     steps:
       - checkout
-      - install_js
-      - run:
-          name: Eslint
-          command: yarn lint:ci
-      - run:
-          name: Stylelint
-          command: yarn stylelint
-      - run:
-          name: Lint JSON
-          command: yarn jsonlint
+      - install-deps
+      - code-infra/eslint
+      - code-infra/stylelint
+      - code-infra/valelint
   test_static:
-    <<: *defaults
+    <<: *default-job
     steps:
       - checkout
-      - install_js
-      - run:
-          name: '`yarn prettier` changes committed?'
-          command: yarn prettier check-changed
+      - install-deps
+      - code-infra/check-static-changes
       - run:
           name: Generate PropTypes
-          command: yarn proptypes
+          command: pnpm proptypes
       - run:
-          name: '`yarn proptypes` changes committed?'
-          command: git diff --exit-code
+          name: '`pnpm proptypes` changes committed?'
+          command: git add -A && git diff --exit-code --staged
       - run:
           name: Generate the documentation
-          command: yarn docs:api
+          command: pnpm docs:api
       - run:
-          name: '`yarn docs:api` changes committed?'
-          command: git diff --exit-code
+          name: '`pnpm docs:api` changes committed?'
+          command: git add -A && git diff --exit-code --staged
       - run:
-          name: Update the navigation translations
-          command: yarn docs:i18n
-      - run:
-          name: '`yarn docs:i18n` changes committed?'
-          command: git diff --exit-code
-      - run:
-          name: '`yarn framer:build` changes committed?'
-          command: yarn workspace framer build
-      - run:
-          name: '`yarn workspace framer build` changes committed?'
-          command: git diff --exit-code
-      - run:
-          name: '`yarn extract-error-codes` changes committed?'
+          name: '`pnpm extract-error-codes` changes committed?'
           command: |
-            yarn extract-error-codes
-            git diff --exit-code
+            pnpm extract-error-codes
+            git add -A && git diff --exit-code --staged
   test_types:
-    <<: *defaults
+    <<: *default-job
+    resource_class: medium+
     steps:
       - checkout
-      - install_js
+      - install-deps
       - run:
           name: Transpile TypeScript demos
-          command: yarn docs:typescript:formatted
+          command: pnpm docs:typescript:formatted
       - run:
-          name: '`yarn docs:typescript:formatted` changes committed?'
+          name: '`pnpm docs:typescript:formatted` changes committed?'
           command: git add -A && git diff --exit-code --staged
       - run:
           name: Tests TypeScript definitions
-          command: yarn typescript:ci
+          command: pnpm typescript:ci
+          environment:
+            NODE_OPTIONS: --max-old-space-size=3072
       - run:
-          name: Test module augmenation
-          command: |
-            yarn workspace @material-ui/core typescript:module-augmentation
-            yarn workspace @material-ui/unstyled typescript:module-augmentation
-
-      - restore_cache:
-          name: Restore generated declaration files
-          keys:
-            # We assume that the target branch is `next` and that declaration files are persisted in commit order.
-            # "If there are multiple matches, the most recently generated cache will be used."
-            - typescript-declaration-files-next
-
-      - run:
-          name: Diff declaration files
-          command: |
-            git add -f packages/material-ui/build || echo '/core declarations do not exist'
-            git add -f packages/material-ui-lab/build || echo '/lab declarations do not exist'
-            git add -f packages/material-ui-utils/build || echo '/utils declarations do not exist'
-            yarn lerna run --parallel build:types
-            git --no-pager diff
-
-      - run:
-          name: Any defect declaration files?
-          command: node scripts/testBuiltTypes.js
-      - save_cache:
-          name: Save generated declaration files
-          key: typescript-declaration-files-{{ .Branch }}-{{ .Revision }}
-          paths:
-            # packages with generated declaration files
-            - packages/material-ui/build
-            - packages/material-ui-lab/build
-            - packages/material-ui-utils/build
+          name: Test module augmentation
+          command: pnpm typescript:module-augmentation
   test_types_next:
-    <<: *defaults
+    <<: *default-job
+    resource_class: medium+
     steps:
       - checkout
-      - run:
-          name: Resolve typescript version
-          environment:
-            TYPESCRIPT_DIST_TAG: next
-          command: |
-            node scripts/use-typescript-dist-tag
-            # log a patch for maintainers who want to check out this change
-            git --no-pager diff HEAD
-      - install_js
+      - install-deps:
+          typescript-version: << parameters.typescript-version >>
       - run:
           name: Tests TypeScript definitions
-          command: |
-            # ignore build failures
-            # it's expected that typescript@next fails since the lines of the errors
-            # change frequently. This build is monitored regardless of its status
-            set +e
-            yarn typescript:ci
-            exit 0
-
-      - restore_cache:
-          name: Restore generated declaration files
-          keys:
-            # We assume that the target branch is `next` and that declaration files are persisted in commit order.
-            # "If there are multiple matches, the most recently generated cache will be used."
-            - typescript-declaration-files-next
-
+          command: pnpm typescript:ci
+          environment:
+            NODE_OPTIONS: --max-old-space-size=3072
       - run:
-          name: Diff declaration files
+          name: Prepare files
+          # Enable configuration that is only valid in typescript@next
+          command: sed -i 's|// <ts@next uncomment>||g' test/moduleResolution/tsconfig.node.json
+      - run:
+          name: Build declaration files
           command: |
-            git add -f packages/material-ui/build || echo '/core declarations do not exist'
-            git add -f packages/material-ui-lab/build || echo '/lab declarations do not exist'
-            git add -f packages/material-ui-utils/build || echo '/utils declarations do not exist'
-            yarn lerna run --parallel build:types
-            git --no-pager diff
-
+            pnpm lerna run --scope "@mui/*" build
       - run:
           name: Log defect declaration files
           command: |
-            # ignore build failures
-            # Fixing these takes some effort that isn't viable to merge in a single PR.
-            # We'll simply monitor them for now.
-            set +e
-            node scripts/testBuiltTypes.js
-            exit 0
+            node scripts/testBuiltTypes.mjs
+  test_browser_legacy:
+    <<: *default-job
+    resource_class: medium+
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.49.1-noble
+    steps:
+      - checkout
+      - code-infra/install-pnpm
+      - run:
+          name: Configure pnpm engine-strict
+          command: pnpm config set --location project engine-strict false
+      - install-deps:
+          react-version: << parameters.react-version >>
+          playwright-version: '1.49.1'
+      - run:
+          name: Tests Chromium
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - run:
+          name: Tests WebKit
+          environment:
+            VITEST_BROWSERS: 'webkit'
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - run:
+          name: Tests Firefox
+          environment:
+            VITEST_BROWSERS: 'firefox'
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - store_test_results:
+          path: test-results
   test_browser:
-    <<: *defaults
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
+    <<: *default-job
+    resource_class: medium+
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     steps:
       - checkout
-      - install_js:
-          browsers: true
+      - install-deps:
+          react-version: << parameters.react-version >>
       - run:
-          name: Tests real browsers
-          command: yarn test:karma
-      - store_artifacts:
-          # hardcoded in karma-webpack
-          path: /tmp/_karma_webpack_
-          destination: artifact-file
+          name: Tests Chromium
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - run:
+          name: Tests WebKit
+          environment:
+            VITEST_BROWSERS: 'webkit'
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - run:
+          name: Tests Firefox
+          environment:
+            VITEST_BROWSERS: 'firefox'
+          command: pnpm test:browser --no-isolate --no-file-parallelism
+      - store_test_results:
+          path: test-results
   test_e2e:
-    <<: *defaults
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     steps:
       - checkout
-      - install_js:
-          browsers: true
+      - install-deps:
+          react-version: << parameters.react-version >>
       - run:
-          name: yarn test:e2e
-          command: yarn test:e2e
-      - run:
-          name: Can we generate the @material-ui/core umd build?
-          command: yarn workspace @material-ui/core build:umd
-      - run:
-          name: Test umd release
-          command: yarn test:umd
-  test_profile:
-    <<: *defaults
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
+          name: pnpm test:e2e
+          command: pnpm test:e2e
+  test_e2e_website:
+    # NOTE: This workflow runs after successful docs deploy. See /test/e2e-website/README.md#ci
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     steps:
       - checkout
-      - install_js:
-          browsers: true
+      - install-deps
       - run:
-          name: Tests real browsers
-          # Run a couple of times for a better sample.
-          # TODO: hack something together where we can compile once and run multiple times e.g. by abusing watchmode.
-          command: |
-            # Running on chrome only since actual times are innaccurate anyway
-            # The other reason is that browserstack allows little concurrency so it's likely that we're starving other runs.
-            yarn test:karma:profile --browsers chrome,chromeHeadless
-            yarn test:karma:profile --browsers chrome,chromeHeadless
-            yarn test:karma:profile --browsers chrome,chromeHeadless
-            yarn test:karma:profile --browsers chrome,chromeHeadless
-            yarn test:karma:profile --browsers chrome,chromeHeadless
-      # Persist reports for inspection in https://mui-dashboard.netlify.app/
-      - store_artifacts:
-          # see karma.conf.profile.js reactProfilerReporter.outputDir
-          path: tmp/react-profiler-report/karma
-          destination: react-profiler-report/karma
+          name: pnpm test:e2e-website
+          command: pnpm test:e2e-website
+          environment:
+            PLAYWRIGHT_TEST_BASE_URL: << parameters.e2e-base-url >>
   test_regressions:
-    <<: *defaults
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     steps:
       - checkout
-      - install_js:
-          browsers: true
+      - install-deps:
+          react-version: << parameters.react-version >>
       - run:
           name: Run visual regression tests
-          command: xvfb-run yarn test:regressions
+          command: xvfb-run pnpm test:regressions
       - run:
-          name: Upload screenshots to Argos CI
-          command: yarn test:argos
-  test_bundling_prepare:
-    <<: *defaults
-    steps:
-      - checkout
-      - install_js
+          name: A11y results committed?
+          command: git add -A && git diff --exit-code --staged
       - run:
           name: Build packages for fixtures
-          command: yarn lerna run --scope "@material-ui/*" build
+          command: pnpm release:build
+      - run:
+          name: Validate type declarations
+          command: pnpm validate-declarations
+      - run:
+          name: Analyze exported typescript
+          command: pnpm test:attw
+          no_output_timeout: 20m
+      - run:
+          name: Any defect declaration files?
+          command: node scripts/testBuiltTypes.mjs
+      - run:
+          name: test exported typescript
+          command: pnpm --filter @mui-internal/test-module-resolution typescript:all
+      - run:
+          name: Upload screenshots to Argos CI
+          command: pnpm test:argos
+  test_bundling_prepare:
+    <<: *default-job
+    steps:
+      - checkout
+      - install-deps
+      - run:
+          name: Build packages for fixtures
+          command: pnpm lerna run --scope "@mui/*" build
+      - run:
+          name: Pack packages
+          command: pnpm release:pack
       - persist_to_workspace:
-          root: packages
+          root: packed
           paths:
-            - '*/build'
-
-  test_bundling_node-esm:
-    <<: *defaults
+            - '*'
+  test_bundling_node_cjs:
+    <<: *default-job
+    working_directory: /tmp/material-ui/test/bundling/fixtures/node-cjs/
+    steps:
+      - checkout:
+          path: /tmp/material-ui
+      - attach_workspace:
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
+      - run:
+          name: Test fixture
+          command: pnpm start
+  test_bundling_node_esm:
+    <<: *default-job
     working_directory: /tmp/material-ui/test/bundling/fixtures/node-esm/
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture node-esm
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: |
-            # TODO: Known failure
-            set +e
-            yarn start
-            exit 0
-  test_bundling_next-webpack4:
-    <<: *defaults
+          # TODO: Known failure
+          command: pnpm start
+  test_bundling_next_webpack4:
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/next-webpack4/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture next-webpack4
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
-  test_bundling_next-webpack5:
-    <<: *defaults
+          command: pnpm start
+  test_bundling_next_webpack5:
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/next-webpack5/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture next-webpack5
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
-  test_bundling_create-react-app:
-    <<: *defaults
+          command: pnpm start
+  test_bundling_create_react_app:
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/create-react-app/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture create-react-app
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
+          command: pnpm start
   test_bundling_snowpack:
-    <<: *defaults
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/snowpack/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture snowpack
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
+          command: pnpm start
   test_bundling_vite:
-    <<: *defaults
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/vite/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture vite
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
+          command: pnpm start
   test_bundling_esbuild:
-    <<: *defaults
+    <<: *default-job
+    docker:
+      - image: mcr.microsoft.com/playwright:v1.59.1-noble
     working_directory: /tmp/material-ui/test/bundling/fixtures/esbuild/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/createFixture esbuild
-      - run:
-          name: Install dependencies
-          command: |
-            yarn
-            node ../../scripts/useBuildFromSource.js .
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: |
-            # TODO: Known failure
-            set +e
-            yarn start
-            exit 0
+          command: pnpm start
   test_bundling_gatsby:
-    <<: *defaults
+    <<: *default-job
+    executor:
+      name: code-infra/mui-node-browser
+      playwright-img-version: v1.59.1-noble
+      environment:
+        GATSBY_CPU_COUNT: '3'
     working_directory: /tmp/material-ui/test/bundling/fixtures/gatsby/
-    docker:
-      - image: mcr.microsoft.com/playwright@sha256:1700531ce01a3d974cc440bb8efcf43d31d58ee5f1d354fc21563ea5fe4291e6
-        environment:
-          NODE_ENV: development # Needed if playwright is in `devDependencies`
     steps:
       - checkout:
           path: /tmp/material-ui
       - attach_workspace:
-          at: /tmp/material-ui/packages
-      - run:
-          name: Prepare fixture
-          command: |
-            node ../../scripts/useBuildFromSource.js .
-            node ../../scripts/createFixture gatsby
-      - run:
-          name: Install dependencies
-          command: yarn
+          at: /tmp/material-ui/packed
+      - install-deps:
+          ignore-workspace: true
       - run:
           name: Test fixture
-          command: yarn start
+          command: pnpm start
+  test_bundle_size_monitor:
+    <<: *default-job
+    steps:
+      - checkout
+      - install-deps
+      - run:
+          name: Build @mui packages
+          command: pnpm release:build
+      # @TODO: Not using code-infra/upload-size-snapshot since it doesn't support setting concurrency yet
+      - run:
+          name: Create and upload a size snapshot
+          command: pnpm size:snapshot --concurrency 6
+      - store_artifacts:
+          name: Persist size snapshot as pipeline artifact
+          path: size-snapshot.json
+          destination: size-snapshot.json
 workflows:
   version: 2
   pipeline:
     when:
       equal: [pipeline, << pipeline.parameters.workflow >>]
     jobs:
-      - checkout
       - test_unit:
-          requires:
-            - checkout
+          <<: *default-context
       - test_lint:
-          requires:
-            - checkout
+          <<: *default-context
       - test_static:
-          requires:
-            - checkout
+          <<: *default-context
       - test_types:
-          requires:
-            - checkout
+          <<: *default-context
       - test_browser:
-          requires:
-            - checkout
+          <<: *default-context
+      - test_browser_legacy:
+          <<: *default-context
       - test_regressions:
-          requires:
-            - checkout
+          <<: *default-context
       - test_e2e:
-          requires:
-            - checkout
+          <<: *default-context
+      - test_bundle_size_monitor:
+          <<: *default-context
+  e2e-website:
+    when:
+      equal: [e2e-website, << pipeline.parameters.workflow >>]
+    jobs:
+      - test_e2e_website:
+          <<: *default-context
   bundling:
     when:
       equal: [bundling, << pipeline.parameters.workflow >>]
     jobs:
-      - test_bundling_prepare
-      - test_bundling_node-esm:
+      - test_bundling_prepare:
+          <<: *default-context
+      - test_bundling_node_cjs:
+          <<: *default-context
           requires:
             - test_bundling_prepare
-      - test_bundling_next-webpack4:
+      - test_bundling_node_esm:
+          <<: *default-context
           requires:
             - test_bundling_prepare
-      - test_bundling_next-webpack5:
-          requires:
-            - test_bundling_prepare
-      - test_bundling_create-react-app:
+      - test_bundling_create_react_app:
+          <<: *default-context
           requires:
             - test_bundling_prepare
       - test_bundling_snowpack:
+          <<: *default-context
           requires:
             - test_bundling_prepare
       - test_bundling_vite:
+          <<: *default-context
           requires:
             - test_bundling_prepare
       - test_bundling_esbuild:
+          <<: *default-context
           requires:
             - test_bundling_prepare
       - test_bundling_gatsby:
+          <<: *default-context
           requires:
             - test_bundling_prepare
-  profile:
+      - test_bundling_next_webpack4:
+          <<: *default-context
+          requires:
+            - test_bundling_prepare
+      - test_bundling_next_webpack5:
+          <<: *default-context
+          requires:
+            - test_bundling_prepare
+
+  # This workflow can be triggered manually on the PR
+  react-17:
     when:
-      equal: [profile, << pipeline.parameters.workflow >>]
-    jobs:
-      - test_profile
-  react-next:
-    triggers:
-      - schedule:
-          cron: '0 0 * * *'
-          filters:
-            branches:
-              only:
-                - master
-                - next
+      equal: [react-17, << pipeline.parameters.workflow >>]
     jobs:
       - test_unit:
-          react-dist-tag: next
+          <<: *default-context
+          react-version: ^17.0.0
+          name: test_unit-react@17
       - test_browser:
-          react-dist-tag: next
+          <<: *default-context
+          react-version: ^17.0.0
+          name: test_browser-react@17
       - test_regressions:
-          react-dist-tag: next
+          <<: *default-context
+          react-version: ^17.0.0
+          name: test_regressions-react@17
       - test_e2e:
-          react-dist-tag: next
-  typescript-next:
+          <<: *default-context
+          react-version: ^17.0.0
+          name: test_e2e-react@17
+
+  # This workflow is identical to react-17, but scheduled
+  # TODO: The v17 tests have deteriorated to the point of no return. Fix for v18 once we
+  #       deprecate v17, and reenable this workflow.
+  # react-17-cron:
+  #   triggers:
+  #     - schedule:
+  #         cron: '0 0 * * *'
+  #         filters:
+  #           branches:
+  #             only:
+  #               - master
+  #               - next
+  #   jobs:
+  #     - test_unit:
+  #         <<: *default-context
+  #         react-version: ^17.0.0
+  #         name: test_unit-react@17
+  #     - test_browser:
+  #         <<: *default-context
+  #         react-version: ^17.0.0
+  #         name: test_browser-react@17
+  #     - test_regressions:
+  #         <<: *default-context
+  #         react-version: ^17.0.0
+  #         name: test_regressions-react@17
+  #     - test_e2e:
+  #         <<: *default-context
+  #         react-version: ^17.0.0
+  #         name: test_e2e-react@17
+
+  # This workflow can be triggered manually on the PR
+  react-18:
+    when:
+      equal: [react-18, << pipeline.parameters.workflow >>]
+    jobs:
+      - test_unit:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_unit-react@18
+      - test_browser:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_browser-react@18
+      - test_regressions:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_regressions-react@18
+      - test_e2e:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_e2e-react@18
+
+  # This workflow is identical to react-18, but scheduled
+  react-18-cron:
     triggers:
       - schedule:
           cron: '0 0 * * *'
           filters:
             branches:
               only:
+                # #target-branch-reference
                 - master
-                - next
+                - v5.x
+                - v6.x
     jobs:
-      - test_types_next
+      - test_unit:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_unit-react@18
+      - test_browser:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_browser-react@18
+      - test_regressions:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_regressions-react@18
+      - test_e2e:
+          <<: *default-context
+          react-version: ^18.0.0
+          name: test_e2e-react@18
+
+  # This workflow can be triggered manually on the PR
+  react-next:
+    when:
+      equal: [react-next, << pipeline.parameters.workflow >>]
+    jobs:
+      - test_unit:
+          <<: *default-context
+          react-version: next
+          name: test_unit-react@next
+      - test_browser:
+          <<: *default-context
+          react-version: next
+          name: test_browser-react@next
+      - test_regressions:
+          <<: *default-context
+          react-version: next
+          name: test_regressions-react@next
+      - test_e2e:
+          <<: *default-context
+          react-version: next
+          name: test_e2e-react@next
+  # This workflow is identical to react-next, but scheduled
+  react-next-cron:
+    triggers:
+      - schedule:
+          cron: '0 0 * * *'
+          filters:
+            branches:
+              only:
+                # #target-branch-reference
+                - master
+                - v6.x
+    jobs:
+      - test_unit:
+          <<: *default-context
+          react-version: next
+          name: test_unit-react@next
+      - test_browser:
+          <<: *default-context
+          react-version: next
+          name: test_browser-react@next
+      - test_regressions:
+          <<: *default-context
+          react-version: next
+          name: test_regressions-react@next
+      - test_e2e:
+          <<: *default-context
+          react-version: next
+          name: test_e2e-react@next
+
+  typescript-next:
+    when:
+      equal: [typescript-next, << pipeline.parameters.workflow >>]
+    jobs:
+      - test_types_next:
+          <<: *default-context
+          typescript-version: next
+
+  typescript-next-cron:
+    triggers:
+      - schedule:
+          cron: '0 0 * * *'
+          filters:
+            branches:
+              only:
+                # #target-branch-reference
+                - master
+                - v6.x
+    jobs:
+      - test_types_next:
+          <<: *default-context
+          typescript-version: next

@@ -1,7 +1,7 @@
 import * as React from 'react';
-import Box from '@material-ui/core/Box';
-import Grid from '@material-ui/core/Grid';
-import Link from '@material-ui/core/Link';
+import Box from '@mui/material/Box';
+import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
 import { Field, Form, FormSpy } from 'react-final-form';
 import Typography from './modules/components/Typography';
 import AppFooter from './modules/views/AppFooter';
@@ -55,23 +55,23 @@ function SignUp() {
           {({ handleSubmit: handleSubmit2, submitting }) => (
             <Box component="form" onSubmit={handleSubmit2} noValidate sx={{ mt: 6 }}>
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <Field
                     autoFocus
                     component={RFTextField}
                     disabled={submitting || sent}
-                    autoComplete="fname"
+                    autoComplete="given-name"
                     fullWidth
                     label="First name"
                     name="firstName"
                     required
                   />
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid size={{ xs: 12, sm: 6 }}>
                   <Field
                     component={RFTextField}
                     disabled={submitting || sent}
-                    autoComplete="lname"
+                    autoComplete="family-name"
                     fullWidth
                     label="Last name"
                     name="lastName"
@@ -95,7 +95,7 @@ function SignUp() {
                 disabled={submitting || sent}
                 required
                 name="password"
-                autoComplete="current-password"
+                autoComplete="new-password"
                 label="Password"
                 type="password"
                 margin="normal"

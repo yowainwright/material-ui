@@ -1,19 +1,28 @@
-import * as fse from 'fs-extra';
+import * as url from 'url';
 import * as path from 'path';
-import * as playwright from 'playwright';
+import * as fs from 'node:fs/promises';
+import { chromium } from '@playwright/test';
+import { recordA11y, WCAG_TAGS, GLOBAL_DISABLED_RULES } from './a11y/axe';
+import { A11Y_RULES, SCREENSHOT_RULES, getConfig, parseRoute } from './demoMeta';
+
+const currentDirectory = url.fileURLToPath(new URL('.', import.meta.url));
+const AXE_SCRIPT = path.resolve(currentDirectory, '../../node_modules/axe-core/axe.min.js');
 
 async function main() {
-  const baseUrl = 'http://localhost:5000';
-  const screenshotDir = path.resolve(__dirname, './screenshots/chrome');
+  const baseUrl = 'http://localhost:5001';
+  const screenshotDir = path.resolve(currentDirectory, './screenshots/chrome');
 
-  const browser = await playwright.chromium.launch({
+  const browser = await chromium.launch({
     args: ['--font-render-hinting=none'],
     // otherwise the loaded google Roboto font isn't applied
     headless: false,
   });
   // reuse viewport from `vrtest`
   // https://github.com/nathanmarks/vrtest/blob/1185b852a6c1813cedf5d81f6d6843d9a241c1ce/src/server/runner.js#L44
-  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  const page = await browser.newPage({
+    viewport: { width: 1000, height: 700 },
+    reducedMotion: 'reduce',
+  });
 
   // Block images since they slow down tests (need download).
   // They're also most likely decorative for documentation demos
@@ -27,8 +36,8 @@ async function main() {
   });
 
   // Wait for all requests to finish.
-  // This should load shared ressources such as fonts.
-  await page.goto(`${baseUrl}#no-dev`, { waitUntil: 'networkidle0' });
+  // This should load shared resources such as fonts.
+  await page.goto(`${baseUrl}#dev`, { waitUntil: 'networkidle0' });
   // If we still get flaky fonts after awaiting this try `document.fonts.ready`
   await page.waitForSelector('[data-webfontloader="active"]', { state: 'attached' });
 
@@ -47,54 +56,125 @@ async function main() {
   });
   routes = routes.map((route) => route.replace(baseUrl, ''));
 
-  async function renderFixture(index) {
-    // Use client-side routing which is much faster than full page navigation via page.goto().
-    // Could become an issue with test isolation.
-    // If tests are flaky due to global pollution switch to page.goto(route);
-    // puppeteers built-in click() times out
-    await page.$eval(`#tests li:nth-of-type(${index + 1}) a`, (link) => {
-      link.click();
-    });
-    // Move cursor offscreen to not trigger unwanted hover effects.
-    page.mouse.move(0, 0);
+  const axeSource = await fs.readFile(AXE_SCRIPT, 'utf8');
 
-    const testcase = await page.waitForSelector('[data-testid="testcase"]:not([aria-busy="true"])');
+  /**
+   * @param {string} route
+   */
+  async function renderFixture(route) {
+    await page.evaluate((_route) => {
+      // Use client-side routing which is much faster than full page navigation via page.goto().
+      window.muiFixture.navigate(`${_route}#no-dev`);
+
+      // Playwright hides scrollbar when capturing a screenshot on an element or with fullPage: true.
+      // When the body has a scrollbar, this causes a brief layout shift. Disable the body overflow
+      // altogether to prevent this
+      window.document.body.style.overflow = 'hidden';
+    }, route);
+
+    // Move cursor offscreen to not trigger unwanted hover effects.
+    await page.mouse.move(0, 0);
+
+    const testcase = await page.waitForSelector(
+      `[data-testid="testcase"][data-testpath="${route}"]:not([aria-busy="true"])`,
+    );
 
     return testcase;
   }
 
   async function takeScreenshot({ testcase, route }) {
     const screenshotPath = path.resolve(screenshotDir, `.${route}.png`);
-    await fse.ensureDir(path.dirname(screenshotPath));
-    await testcase.screenshot({ path: screenshotPath, type: 'png' });
+    await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+
+    const explicitScreenshotTarget = await page.$('[data-testid="screenshot-target"]');
+    const screenshotTarget = explicitScreenshotTarget || testcase;
+
+    await screenshotTarget.screenshot({
+      path: screenshotPath,
+      type: 'png',
+      animations: 'disabled',
+    });
   }
 
   // prepare screenshots
-  await fse.emptyDir(screenshotDir);
+  await fs.rm(screenshotDir, { recursive: true, force: true });
+  await fs.mkdir(screenshotDir, { recursive: true });
 
   describe('visual regressions', () => {
-    after(async () => {
+    beforeEach(async () => {
+      await page.evaluate(() => {
+        localStorage.clear();
+      });
+    });
+
+    afterAll(async () => {
       await browser.close();
     });
 
-    routes.forEach((route, index) => {
-      it(`creates screenshots of ${route}`, async function test() {
+    routes.forEach((route) => {
+      const parsed = parseRoute(route);
+      const screenshotRule = parsed ? getConfig(SCREENSHOT_RULES, parsed.path) : undefined;
+      const a11yRule = parsed ? getConfig(A11Y_RULES, parsed.path) : undefined;
+      const runScreenshot = parsed ? (screenshotRule?.enabled ?? true) : true;
+      const runA11y = a11yRule?.enabled === true;
+      if (!runScreenshot && !runA11y) {
+        return;
+      }
+
+      let action;
+      if (runA11y && runScreenshot) {
+        action = 'creates screenshots and runs a11y on';
+      } else if (runA11y) {
+        action = 'runs a11y on';
+      } else {
+        action = 'creates screenshots of';
+      }
+
+      it(`${action} ${route}`, async function test(ctx) {
         // With the playwright inspector we might want to call `page.pause` which would lead to a timeout.
         if (process.env.PWDEBUG) {
-          this.timeout(0);
+          this?.timeout?.(0);
         }
 
-        const testcase = await renderFixture(index);
-        await takeScreenshot({ testcase, route });
+        const testcase = await renderFixture(route);
+
+        if (screenshotRule?.waitForSelector) {
+          await page.waitForSelector(screenshotRule.waitForSelector);
+        }
+
+        // Run axe before the screenshot (if any) so it observes the natural
+        // DOM — Playwright's `animations: 'disabled'` injects inline
+        // `!important` styles that otherwise perturb rule applicability.
+        if (runA11y) {
+          // Inject axe fresh each run — page.addScriptTag can leak between navigations.
+          await page.evaluate(axeSource);
+          const results = await page.evaluate(
+            async ({ element, disabledRules, tags }) => {
+              window.axe.configure({
+                rules: disabledRules.map((id) => ({ id, enabled: false })),
+              });
+              return window.axe.run(element, {
+                runOnly: { type: 'tag', values: tags },
+              });
+            },
+            { element: testcase, disabledRules: GLOBAL_DISABLED_RULES, tags: WCAG_TAGS },
+          );
+          recordA11y(ctx, results, {
+            slug: parsed.slug,
+            demo: parsed.demo,
+            skipAssertions: a11yRule.skipAssertions,
+          });
+        }
+
+        if (runScreenshot) {
+          await takeScreenshot({ testcase, route });
+        }
       });
     });
 
     describe('Rating', () => {
       it('should handle focus-visible correctly', async () => {
-        const index = routes.findIndex(
-          (route) => route === '/regression-Rating/FocusVisibleRating',
-        );
-        const testcase = await renderFixture(index);
+        const testcase = await renderFixture('/regression-Rating/FocusVisibleRating');
         await page.keyboard.press('Tab');
         await takeScreenshot({ testcase, route: '/regression-Rating/FocusVisibleRating2' });
         await page.keyboard.press('ArrowLeft');
@@ -102,10 +182,7 @@ async function main() {
       });
 
       it('should handle focus-visible with precise ratings correctly', async () => {
-        const index = routes.findIndex(
-          (route) => route === '/regression-Rating/PreciseFocusVisibleRating',
-        );
-        const testcase = await renderFixture(index);
+        const testcase = await renderFixture('/regression-Rating/PreciseFocusVisibleRating');
         await page.keyboard.press('Tab');
         await takeScreenshot({ testcase, route: '/regression-Rating/PreciseFocusVisibleRating2' });
         await page.keyboard.press('ArrowRight');
@@ -113,36 +190,85 @@ async function main() {
       });
     });
 
-    describe('DateTimePicker', () => {
-      it('should handle change in pointer correctly', async () => {
-        const index = routes.findIndex(
-          (route) => route === '/regression-pickers/UncontrolledDateTimePicker',
+    describe('Autocomplete', () => {
+      it('should not close immediately when textbox expands', async () => {
+        const testcase = await renderFixture(
+          '/regression-Autocomplete/TextboxExpandsOnListboxOpen',
         );
-        const testcase = await renderFixture(index);
-
-        await page.click('[aria-label="Choose date"]');
-        await page.click('[aria-label*="switch to year view"]');
-        await takeScreenshot({
-          testcase: await page.waitForSelector('[role="dialog"]'),
-          route: '/regression-pickers/UncontrolledDateTimePicker-desktop',
-        });
-        await page.evaluate(() => {
-          window.muiTogglePickerMode();
-        });
+        await page.getByRole('combobox').click();
+        await page.waitForTimeout(10);
         await takeScreenshot({
           testcase,
-          route: '/regression-pickers/UncontrolledDateTimePicker-mobile',
+          route: '/regression-Autocomplete/TextboxExpandsOnListboxOpen2',
+        });
+      });
+
+      it('should style virtualized listbox correctly', async () => {
+        const testcase = await renderFixture('/regression-Autocomplete/Virtualize');
+        await page.getByRole('combobox').click();
+        await takeScreenshot({ testcase, route: '/regression-Autocomplete/Virtualize2' });
+        await page.hover('[role="option"]');
+        await takeScreenshot({ testcase, route: '/regression-Autocomplete/Virtualize3' });
+        await page.click('[role="option"]');
+        await takeScreenshot({ testcase, route: '/regression-Autocomplete/Virtualize4' });
+      });
+    });
+
+    describe('Switch', () => {
+      it('should render standard variant correctly in forced-colors mode', async () => {
+        await page.emulateMedia({ forcedColors: 'active' });
+        try {
+          const testcase = await renderFixture('/regression-Switch/SimpleSwitch');
+          await takeScreenshot({
+            testcase,
+            route: '/regression-Switch/SimpleSwitchForcedColors',
+          });
+        } finally {
+          await page.emulateMedia({ forcedColors: 'none' });
+        }
+      });
+    });
+
+    describe('TextField', () => {
+      it('should render standard variant correctly in forced-colors mode', async () => {
+        await page.emulateMedia({ forcedColors: 'active' });
+        try {
+          const testcase = await renderFixture('/regression-TextField/StandardTextField');
+          await takeScreenshot({
+            testcase,
+            route: '/regression-TextField/StandardTextFieldForcedColors',
+          });
+        } finally {
+          await page.emulateMedia({ forcedColors: 'none' });
+        }
+      });
+    });
+
+    describe('Textarea', () => {
+      it('should keep input caret position at the end when adding a newline', async () => {
+        await renderFixture('/regression-Textarea/TextareaAutosize');
+        await page.getByTestId('input').focus();
+
+        const textWithEndline = `abc def abc def abc def\n`;
+        await page.evaluate((text) => {
+          navigator.clipboard.writeText(text);
+        }, textWithEndline);
+
+        const pasteCommand = process.platform === 'darwin' ? 'Meta+V' : 'Control+V';
+
+        await page.keyboard.press(pasteCommand);
+        await page.keyboard.press(pasteCommand);
+        await page.keyboard.press(pasteCommand);
+
+        await page.evaluate(() => {
+          const textarea = document.querySelector('textarea');
+          if (textarea.selectionStart !== textarea.value.length) {
+            throw new Error('The caret is not at the end of the textarea');
+          }
         });
       });
     });
   });
-
-  run();
 }
 
-main().catch((error) => {
-  // error during setup.
-  // Throwing lets mocha hang.
-  console.error(error);
-  process.exit(1);
-});
+await main();

@@ -1,6 +1,5 @@
-import * as React from 'react';
-import MuiPaper, { PaperProps } from '@material-ui/core/Paper';
-import { styled } from '@material-ui/core/styles';
+import MuiPaper, { PaperProps } from '@mui/material/Paper';
+import { styled } from '@mui/material/styles';
 
 interface ExtraPaperProps {
   background: 'light' | 'main' | 'dark';
@@ -9,11 +8,33 @@ interface ExtraPaperProps {
 
 const PaperRoot = styled(MuiPaper, {
   shouldForwardProp: (prop) => prop !== 'background' && prop !== 'padding',
-})<ExtraPaperProps>(({ theme, background, padding }) => ({
-  backgroundColor: theme.palette.secondary[background],
-  ...(padding && {
-    padding: theme.spacing(1),
-  }),
+})<ExtraPaperProps>(({ theme }) => ({
+  variants: [
+    {
+      props: ({ padding }) => !!padding,
+      style: {
+        padding: theme.spacing(1),
+      },
+    },
+    {
+      props: { background: 'main' },
+      style: {
+        backgroundColor: theme.palette.secondary.main,
+      },
+    },
+    {
+      props: { background: 'light' },
+      style: {
+        backgroundColor: theme.palette.secondary.light,
+      },
+    },
+    {
+      props: { background: 'dark' },
+      style: {
+        backgroundColor: theme.palette.secondary.dark,
+      },
+    },
+  ],
 }));
 
 export default function Paper(props: PaperProps & ExtraPaperProps) {

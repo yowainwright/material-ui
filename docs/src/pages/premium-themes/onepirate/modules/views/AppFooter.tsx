@@ -1,8 +1,9 @@
 import * as React from 'react';
-import Box from '@material-ui/core/Box';
-import Grid from '@material-ui/core/Grid';
-import Link from '@material-ui/core/Link';
-import Container from '@material-ui/core/Container';
+import Box from '@mui/material/Box';
+import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
+import Container from '@mui/material/Container';
+import Stack from '@mui/material/Stack';
 import Typography from '../components/Typography';
 import TextField from '../components/TextField';
 
@@ -10,7 +11,7 @@ function Copyright() {
   return (
     <React.Fragment>
       {'© '}
-      <Link color="inherit" href="https://material-ui.com/">
+      <Link color="inherit" href="https://mui.com/">
         Your Website
       </Link>{' '}
       {new Date().getFullYear()}
@@ -50,38 +51,29 @@ export default function AppFooter() {
     >
       <Container sx={{ my: 8, display: 'flex' }}>
         <Grid container spacing={5}>
-          <Grid item xs={6} sm={4} md={3}>
-            <Grid
-              container
+          <Grid size={{ xs: 6, sm: 4, md: 3 }}>
+            <Stack
               direction="column"
-              justifyContent="flex-end"
               spacing={2}
-              sx={{ height: 120 }}
+              sx={{ justifyContent: 'flex-end', height: 120 }}
             >
-              <Grid item sx={{ display: 'flex' }}>
-                <Box component="a" href="https://material-ui.com/" sx={iconStyle}>
+              <Grid sx={{ display: 'flex' }}>
+                <Box component="a" href="https://mui.com/" sx={iconStyle}>
                   <img
                     src="/static/themes/onepirate/appFooterFacebook.png"
                     alt="Facebook"
                   />
                 </Box>
-                <Box
-                  component="a"
-                  href="https://twitter.com/MaterialUI"
-                  sx={iconStyle}
-                >
-                  <img
-                    src="/static/themes/onepirate/appFooterTwitter.png"
-                    alt="Twitter"
-                  />
+                <Box component="a" href="https://x.com/MUI_hq" sx={iconStyle}>
+                  <img src="/static/themes/onepirate/appFooterTwitter.png" alt="X" />
                 </Box>
               </Grid>
-              <Grid item>
+              <Grid>
                 <Copyright />
               </Grid>
-            </Grid>
+            </Stack>
           </Grid>
-          <Grid item xs={6} sm={4} md={2}>
+          <Grid size={{ xs: 6, sm: 4, md: 2 }}>
             <Typography variant="h6" marked="left" gutterBottom>
               Legal
             </Typography>
@@ -94,7 +86,7 @@ export default function AppFooter() {
               </Box>
             </Box>
           </Grid>
-          <Grid item xs={6} sm={8} md={4}>
+          <Grid size={{ xs: 6, sm: 8, md: 4 }}>
             <Typography variant="h6" marked="left" gutterBottom>
               Language
             </Typography>
@@ -102,8 +94,10 @@ export default function AppFooter() {
               select
               size="medium"
               variant="standard"
-              SelectProps={{
-                native: true,
+              slotProps={{
+                select: {
+                  native: true,
+                },
               }}
               sx={{ mt: 1, width: 150 }}
             >
@@ -114,7 +108,7 @@ export default function AppFooter() {
               ))}
             </TextField>
           </Grid>
-          <Grid item>
+          <Grid>
             <Typography variant="caption">
               {'Icons made by '}
               <Link href="https://www.freepik.com" rel="sponsored" title="Freepik">
