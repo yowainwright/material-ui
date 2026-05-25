@@ -167,5 +167,146 @@
     "@pigment-css/unplugin": "0.0.30",
     "@pigment-css/nextjs-plugin": "0.0.30",
     "@pigment-css/vite-plugin": "0.0.30"
+  },
+  "pastoralist": {
+    "appendix": {
+      "caniuse-lite@^1.0.30001792": {
+        "dependents": {
+          "@mui/monorepo": "caniuse-lite (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/core@7.29.0": {
+        "dependents": {
+          "@mui/monorepo": "@babel/core@7.29.0",
+          "docs": "@babel/core@^7.29.0",
+          "@mui/internal-api-docs-builder": "@babel/core@^7.29.0",
+          "@mui/internal-scripts": "@babel/core@^7.29.0",
+          "@mui/codemod": "@babel/core@^7.29.0"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/plugin-transform-runtime@^7.29.0": {
+        "dependents": {
+          "@mui/monorepo": "@babel/plugin-transform-runtime (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-env@^7.29.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-env (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-react@^7.28.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-react (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/preset-typescript@^7.28.5": {
+        "dependents": {
+          "@mui/monorepo": "@babel/preset-typescript (unused override)",
+          "docs": "@babel/preset-typescript@7.28.5",
+          "@mui/internal-api-docs-builder": "@babel/preset-typescript@^7.28.5"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@babel/runtime@^7.29.2": {
+        "dependents": {
+          "@mui/monorepo": "@babel/runtime (unused override)",
+          "docs": "@babel/runtime@^7.29.2",
+          "@mui/internal-core-docs": "@babel/runtime@^7.29.2",
+          "@mui/internal-markdown": "@babel/runtime@^7.29.2",
+          "@mui/codemod": "@babel/runtime@^7.29.2",
+          "@mui/icons-material": "@babel/runtime@^7.29.2",
+          "@mui/lab": "@babel/runtime@^7.29.2",
+          "@mui/material-nextjs": "@babel/runtime@^7.29.2",
+          "@mui/material-pigment-css": "@babel/runtime@^7.29.2",
+          "@mui/material": "@babel/runtime@^7.29.2",
+          "@mui/private-theming": "@babel/runtime@^7.29.2",
+          "@mui/styled-engine-sc": "@babel/runtime@^7.29.2",
+          "@mui/styled-engine": "@babel/runtime@^7.29.2",
+          "@mui/stylis-plugin-rtl": "@babel/runtime@^7.29.2",
+          "@mui/system": "@babel/runtime@^7.29.2",
+          "@mui/types": "@babel/runtime@^7.29.2",
+          "@mui/utils": "@babel/runtime@^7.29.2",
+          "@mui-internal/tests": "@babel/runtime@7.29.2"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@types/node@20.19.39": {
+        "dependents": {
+          "@mui/monorepo": "@types/node@20.19.39",
+          "docs": "@types/node@20.19.39",
+          "@mui-internal/api-docs-builder-core": "@types/node@20.19.39",
+          "@mui/internal-api-docs-builder": "@types/node@20.19.39",
+          "@mui/internal-core-docs": "@types/node@20.19.39",
+          "@mui/internal-scripts": "@types/node@20.19.39",
+          "@mui/stylis-plugin-rtl": "@types/node@20.19.39",
+          "@mui/utils": "@types/node@20.19.39"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "cross-fetch@^4.1.0": {
+        "dependents": {
+          "@mui/monorepo": "cross-fetch (unused override)",
+          "docs": "cross-fetch@4.1.0",
+          "@mui/icons-material": "cross-fetch@4.1.0"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/react@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/react@0.0.30",
+          "@mui/material-pigment-css": "@pigment-css/react@^0.0.30"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/unplugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/unplugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/nextjs-plugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/nextjs-plugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      },
+      "@pigment-css/vite-plugin@0.0.30": {
+        "dependents": {
+          "@mui/monorepo": "@pigment-css/vite-plugin (unused override)"
+        },
+        "ledger": {
+          "addedDate": "2026-05-25T02:14:29+02:00"
+        }
+      }
+    }
   }
 }
